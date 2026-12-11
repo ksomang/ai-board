@@ -3,7 +3,7 @@
 실행: python seed.py
 - posts 컬렉션의 글을 모두 지우고, 공략글 30개를 새로 넣는다.
 - 글 내용은 언더테일 위키(https://undertale.wiki, CC BY-SA 4.0)를 참고해 직접 요약·정리했다.
-  각 글 끝에 참고한 위키 문서 주소를 적어 두었다.
+  글마다 참고한 위키 문서 이름은 SEED의 다섯 번째 값에 남겨 두었다(화면에는 표시하지 않음).
 """
 import os
 from datetime import datetime, timedelta, timezone
@@ -234,7 +234,7 @@ def build_docs():
         created = now - timedelta(days=30 - i, hours=i % 7)
         docs.append({
             "title": title,
-            "content": content + f"\n\n참고: {WIKI}{wiki}",
+            "content": content,
             "author": author,
             "tags": tags,
             "comments": [
