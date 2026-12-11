@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>* 공략 목록</h1>
-<p class="muted">보스 공략, 엔딩 루트, 퍼즐 풀이를 나누는 곳이에요.</p>
 <nav class="categories">
   <a href="/" data-cat="">전체</a>
   {% for c in categories %}<a href="/?category={{ c }}" data-cat="{{ c }}">{{ c }}</a>{% endfor %}
