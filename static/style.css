@@ -1,0 +1,32 @@
+/* 레트로 RPG 느낌: 검은 배경 + 흰 테두리 대화창 + 도트 폰트 (게임 원본 이미지·음악은 쓰지 않음) */
+* { box-sizing: border-box; }
+body { margin: 0; background: #000; color: #fff; font-family: "Galmuri11", "Malgun Gothic", monospace; }
+a { color: inherit; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 3px solid #fff; }
+.logo { font-size: 18px; text-decoration: none; letter-spacing: 1px; }
+.soul { color: #ff2a2a; }
+main { max-width: 760px; margin: 28px auto; padding: 0 16px; }
+h1, h2 { font-weight: normal; letter-spacing: 1px; }
+.btn { background: #000; color: #ff9f1c; border: 3px solid #ff9f1c; padding: 6px 14px; cursor: pointer; text-decoration: none; font: inherit; font-size: 14px; }
+.btn:hover { color: #ffeb3b; border-color: #ffeb3b; }
+.post-list, #comment-list { list-style: none; padding: 0; }
+.post-list li, #comment-list li { border: 3px solid #fff; padding: 12px 16px; margin-bottom: 12px; }
+.post-list li:hover { border-color: #ffeb3b; }
+.title { font-size: 17px; text-decoration: none; }
+.title:hover { color: #ffeb3b; }
+.title::before { content: "♥ "; color: #ff2a2a; visibility: hidden; }
+.post-list li:hover .title::before { visibility: visible; }
+.meta { color: #aaa; font-size: 13px; margin: 6px 0; }
+.muted { color: #888; }
+.tag { display: inline-block; color: #ffeb3b; border: 2px solid #ffeb3b; font-size: 12px; padding: 1px 6px; margin-right: 4px; }
+.content { white-space: pre-wrap; line-height: 1.7; border: 3px solid #fff; padding: 16px; }
+form { display: flex; flex-direction: column; gap: 10px; }
+input, textarea { padding: 10px; background: #000; color: #fff; border: 3px solid #fff; font: inherit; }
+input:focus, textarea:focus { outline: none; border-color: #ffeb3b; }
+form .btn { align-self: flex-end; }
+.categories { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 18px; }
+.categories a { border: 3px solid #fff; padding: 4px 12px; text-decoration: none; font-size: 14px; }
+.categories a:hover { border-color: #ffeb3b; color: #ffeb3b; }
+.categories a.active { background: #fff; color: #000; }
+.cat { color: #ff9f1c; font-size: 14px; margin-right: 6px; text-decoration: none; }
+select { padding: 10px; background: #000; color: #fff; border: 3px solid #fff; font: inherit; }

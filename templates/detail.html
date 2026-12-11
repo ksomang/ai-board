@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<article id="post">
+  <p class="muted">불러오는 중…</p>
+</article>
+
+<!-- 4단계에서 여기에 "AI 요약" 버튼이 들어올 자리 -->
+
+<section class="comments">
+  <h2>댓글</h2>
+  <ul id="comment-list"></ul>
+  <form id="comment-form">
+    <input id="c-author" placeholder="이름 (비우면 익명)">
+    <textarea id="c-content" placeholder="* 댓글을 남겨 보자" required></textarea>
+    <button type="submit" class="btn">댓글 달기</button>
+  </form>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+  // Flask가 주소의 글 id를 템플릿에 끼워 넣어 준다
+  const postId = "{{ post_id }}";
+
+  function render(post) {
+    document.getElementById("post").innerHTML = `
+      ${post.category ? `<a class="cat" href="/?category=${encodeURIComponent(post.category)}">[${esc(post.category)}]</a>` : ""}
+      <h1>${esc(post.title)}</h1>
+      <div class="meta">${esc(post.author)} · ${formatDate(post.created_at)}</div>
+      <div>${tagsHtml(post.tags)}</div>
+      <p class="content">${esc(post.content)}</p>
+    `;
+    document.getElementById("comment-list").innerHTML =
+      post.comments.length === 0
+        ? '<li class="muted">첫 댓글을 남겨 보세요.</li>'
+        : post.comments.map((c) => `
+            <li>
+              <div class="meta">${esc(c.author)} · ${formatDate(c.created_at)}</div>
+              <div>${esc(c.content)}</div>
+            </li>`).join("");
+  }
+
+  // 글 하나 가져오기
+  fetch(`/api/posts/${postId}`)
+    .then((res) => res.json())
+    .then((data) => {
+      if (data.error) {
+        document.getElementById("post").innerHTML = `<p class="muted">${esc(data.error)}</p>`;
+        return;
+      }
+      render(data);
+    });
+
+  // 댓글 보내기: 폼이 제출되면 페이지 이동 대신 fetch로 POST
+  document.getElementById("comment-form").addEventListener("submit", (e) => {
+    e.preventDefault();   // 브라우저 기본 동작(새로고침)을 막는다
+    fetch(`/api/posts/${postId}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        author: document.getElementById("c-author").value,
+        content: document.getElementById("c-content").value,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) return alert(data.error);
+        document.getElementById("c-content").value = "";
+        render(data);       // 서버가 돌려준 최신 글로 다시 그린다
+      });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>* 공략 쓰기</h1>
+<form id="write-form" class="write-form">
+  <select id="category" required>
+    <option value="">카테고리 선택</option>
+    {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+  </select>
+  <input id="title" placeholder="제목 (예: 노히트로 보스 넘기는 패턴 정리)" required>
+  <input id="author" placeholder="이름 (비우면 익명)">
+  <textarea id="content" rows="10" placeholder="공략 내용 (루트, 패턴, 아이템, 팁…)" required></textarea>
+  <input id="tags" placeholder="태그 (쉼표로 구분, 예: 보스, 평화 루트, 퍼즐)">
+  <!-- 9단계에서 여기에 "AI로 점검" 버튼이 들어올 자리 -->
+  <button type="submit" class="btn">등록</button>
+</form>
+{% endblock %}
+
+{% block script %}
+<script>
+  document.getElementById("write-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    fetch("/api/posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        category: document.getElementById("category").value,
+        title: document.getElementById("title").value,
+        author: document.getElementById("author").value,
+        content: document.getElementById("content").value,
+        tags: document.getElementById("tags").value,   // 쉼표 정리는 서버가 한다
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) return alert(data.error);
+        location.href = `/posts/${data.id}`;   // 저장된 글의 상세 화면으로 이동
+      });
+  });
+</script>
+{% endblock %}
