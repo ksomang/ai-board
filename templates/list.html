@@ -2,6 +2,10 @@
 {% block content %}
 <h1>* 공략 목록</h1>
 <p class="muted">보스 공략, 엔딩 루트, 퍼즐 풀이를 나누는 곳이에요.</p>
+<nav class="categories">
+  <a href="/" data-cat="">전체</a>
+  {% for c in categories %}<a href="/?category={{ c }}" data-cat="{{ c }}">{{ c }}</a>{% endfor %}
+</nav>
 <ul id="post-list" class="post-list">
   <li class="muted">불러오는 중…</li>
 </ul>
@@ -9,18 +13,25 @@
 
 {% block script %}
 <script>
+  // 주소의 ?category=보스 를 읽어서, 해당 버튼을 강조하고 그 카테고리 글만 요청한다
+  const category = new URLSearchParams(location.search).get("category") || "";
+  document.querySelectorAll(".categories a").forEach((a) => {
+    if (a.dataset.cat === category) a.classList.add("active");
+  });
+
   // 1) 서버 API에 글 목록을 달라고 요청한다
-  fetch("/api/posts")
+  fetch(`/api/posts?category=${encodeURIComponent(category)}`)
     .then((res) => res.json())           // 2) 응답(JSON 글자)을 자바스크립트 객체로 바꾼다
     .then((posts) => {
       const list = document.getElementById("post-list");
       if (posts.length === 0) {
-        list.innerHTML = '<li class="muted">* 아직 공략이 없다. 첫 공략을 남겨 보자.</li>';
+        list.innerHTML = '<li class="muted">* 이 카테고리에는 아직 글이 없다. 첫 글을 남겨 보자.</li>';
         return;
       }
       // 3) 글 하나마다 <li> 한 줄을 만들어 화면에 붙인다
       list.innerHTML = posts.map((p) => `
         <li>
+          ${p.category ? `<span class="cat">[${esc(p.category)}]</span>` : ""}
           <a href="/posts/${p.id}" class="title">${esc(p.title)}</a>
           <div class="meta">
             ${esc(p.author)} · ${formatDate(p.created_at)} · 댓글 ${p.comments.length}

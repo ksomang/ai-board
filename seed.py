@@ -226,6 +226,17 @@ SEED = [
 ]
 
 
+def category_of(i):
+    """SEED 순서대로 카테고리를 정한다: 보스 12 · 루트 6 · 설정 7 · 팁/질문 5"""
+    if i < 12:
+        return "보스"
+    if i < 18:
+        return "루트"
+    if i < 25:
+        return "설정"
+    return "질문" if "질문" in SEED[i][2] else "팁"
+
+
 def build_docs():
     now = datetime.now(timezone.utc)
     docs = []
@@ -236,6 +247,7 @@ def build_docs():
             "title": title,
             "content": content,
             "author": author,
+            "category": category_of(i),
             "tags": tags,
             "comments": [
                 {"author": a, "content": c, "created_at": created + timedelta(hours=j + 1)}

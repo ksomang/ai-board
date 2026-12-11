@@ -24,6 +24,7 @@
 
   function render(post) {
     document.getElementById("post").innerHTML = `
+      ${post.category ? `<a class="cat" href="/?category=${encodeURIComponent(post.category)}">[${esc(post.category)}]</a>` : ""}
       <h1>${esc(post.title)}</h1>
       <div class="meta">${esc(post.author)} · ${formatDate(post.created_at)}</div>
       <div>${tagsHtml(post.tags)}</div>

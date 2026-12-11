@@ -2,6 +2,10 @@
 {% block content %}
 <h1>* 공략 쓰기</h1>
 <form id="write-form" class="write-form">
+  <select id="category" required>
+    <option value="">카테고리 선택</option>
+    {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+  </select>
   <input id="title" placeholder="제목 (예: 노히트로 보스 넘기는 패턴 정리)" required>
   <input id="author" placeholder="이름 (비우면 익명)">
   <textarea id="content" rows="10" placeholder="공략 내용 (루트, 패턴, 아이템, 팁…)" required></textarea>
@@ -19,6 +23,7 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        category: document.getElementById("category").value,
         title: document.getElementById("title").value,
         author: document.getElementById("author").value,
         content: document.getElementById("content").value,

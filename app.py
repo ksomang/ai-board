@@ -20,6 +20,9 @@ mongo = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"), tz_awar
 db = mongo["ai_board"]      # 데이터베이스 이름
 posts = db["posts"]         # 게시글 컬렉션 (글 하나 = 문서 하나)
 
+# 게시판 카테고리 (목록 위 버튼, 글쓰기 선택지와 같은 순서)
+CATEGORIES = ["보스", "루트", "설정", "팁", "질문"]
+
 
 def to_json(post):
     """MongoDB 문서를 브라우저에 보낼 수 있는 모양으로 바꾼다.
@@ -29,6 +32,7 @@ def to_json(post):
         "title": post["title"],
         "content": post.get("content", ""),
         "author": post["author"],
+        "category": post.get("category", ""),
         "tags": post.get("tags", []),
         "created_at": post["created_at"].isoformat(),
         "comments": [
@@ -60,7 +64,7 @@ def clean_tags(raw):
 # ── 화면(HTML) ────────────────────────────────────────────
 @app.route("/")
 def page_list():
-    return render_template("list.html")
+    return render_template("list.html", categories=CATEGORIES)
 
 
 @app.route("/posts/<post_id>")
@@ -70,14 +74,17 @@ def page_detail(post_id):
 
 @app.route("/write")
 def page_write():
-    return render_template("write.html")
+    return render_template("write.html", categories=CATEGORIES)
 
 
 # ── 게시글 API (JSON) ─────────────────────────────────────
 @app.get("/api/posts")
 def list_posts():
+    # ?category=보스 처럼 오면 그 카테고리 글만, 없으면 전체
+    category = request.args.get("category", "").strip()
+    query = {"category": category} if category else {}
     # 최신 글이 위로 오도록 작성일 내림차순(-1) 정렬
-    docs = posts.find().sort("created_at", -1)
+    docs = posts.find(query).sort("created_at", -1)
     return jsonify([to_json(p) for p in docs])
 
 
@@ -88,13 +95,18 @@ def create_post():
     content = (data.get("content") or "").strip()
     author = (data.get("author") or "").strip() or "익명"
 
+    category = (data.get("category") or "").strip()
+
     if not title or not content:
         return jsonify({"error": "제목과 본문은 꼭 적어 주세요."}), 400
+    if category not in CATEGORIES:
+        return jsonify({"error": f"카테고리는 {', '.join(CATEGORIES)} 중에서 골라 주세요."}), 400
 
     post = {
         "title": title,
         "content": content,
         "author": author,
+        "category": category,
         "tags": clean_tags(data.get("tags", [])),
         "comments": [],
         "created_at": datetime.now(timezone.utc),
