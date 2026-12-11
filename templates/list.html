@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>게시글 목록</h1>
+<ul id="post-list" class="post-list">
+  <li class="muted">불러오는 중…</li>
+</ul>
+{% endblock %}
+
+{% block script %}
+<script>
+  // 1) 서버 API에 글 목록을 달라고 요청한다
+  fetch("/api/posts")
+    .then((res) => res.json())           // 2) 응답(JSON 글자)을 자바스크립트 객체로 바꾼다
+    .then((posts) => {
+      const list = document.getElementById("post-list");
+      if (posts.length === 0) {
+        list.innerHTML = '<li class="muted">아직 글이 없어요. 첫 글을 써 보세요!</li>';
+        return;
+      }
+      // 3) 글 하나마다 <li> 한 줄을 만들어 화면에 붙인다
+      list.innerHTML = posts.map((p) => `
+        <li>
+          <a href="/posts/${p.id}" class="title">${esc(p.title)}</a>
+          <div class="meta">
+            ${esc(p.author)} · ${formatDate(p.created_at)} · 댓글 ${p.comments.length}
+          </div>
+          <div>${tagsHtml(p.tags)}</div>
+        </li>
+      `).join("");
+    });
+</script>
+{% endblock %}

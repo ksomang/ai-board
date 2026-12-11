@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Malgun Gothic", sans-serif; background: #f6f7f9; color: #222; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: #fff; border-bottom: 1px solid #e5e7eb; }
+.logo { font-weight: 700; font-size: 18px; color: #222; text-decoration: none; }
+main { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+.btn { background: #2f855a; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 14px; }
+.btn:hover { background: #276749; }
+.post-list, #comment-list { list-style: none; padding: 0; }
+.post-list li, #comment-list li { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 16px; margin-bottom: 8px; }
+.title { font-size: 17px; font-weight: 600; color: #1a202c; text-decoration: none; }
+.meta { color: #718096; font-size: 13px; margin: 4px 0; }
+.muted { color: #a0aec0; }
+.tag { display: inline-block; background: #e6fffa; color: #2c7a7b; font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+.content { white-space: pre-wrap; line-height: 1.6; background: #fff; padding: 16px; border-radius: 8px; border: 1px solid #e5e7eb; }
+form { display: flex; flex-direction: column; gap: 8px; }
+input, textarea { padding: 10px; border: 1px solid #cbd5e0; border-radius: 6px; font: inherit; }
+form .btn { align-self: flex-end; }
