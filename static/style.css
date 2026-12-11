@@ -30,3 +30,8 @@ form .btn { align-self: flex-end; }
 .categories a.active { background: #fff; color: #000; }
 .cat { color: #ff9f1c; font-size: 14px; margin-right: 6px; text-decoration: none; }
 select { padding: 10px; background: #000; color: #fff; border: 3px solid #fff; font: inherit; }
+.ai-hello { border: 3px solid #fff; padding: 12px 16px; margin-bottom: 18px; }
+.ai-label { color: #ff9f1c; font-size: 13px; }
+.ai-hello p { margin: 6px 0; font-size: 16px; line-height: 1.6; }
+.receipt { color: #aaa; font-size: 12px; border-top: 2px dashed #555; padding-top: 6px; }
+.receipt:empty { display: none; }

@@ -145,16 +145,24 @@ def add_comment(post_id):
     return jsonify(to_json(find_post(post_id))), 201
 
 
-# ── 1단계에서 만든 Gemini 테스트 ──────────────────────────
+# ── 1단계에서 만든 Gemini 테스트 (목록 화면 맨 위 환영 인사 상자가 부른다) ──
 @app.route("/api/ai/hello")
 def ai_hello():
-    response = client.models.generate_content(
-        model=os.getenv("GEMINI_MODEL"),
-        contents="게시판에 처음 온 사용자에게 건넬 짧은 환영 인사를 한 문장으로 해줘.",
-    )
+    try:
+        response = client.models.generate_content(
+            model=os.getenv("GEMINI_MODEL"),
+            contents="게시판에 처음 온 사용자에게 건넬 짧은 환영 인사를 한 문장으로 해줘.",
+        )
+    except Exception as e:
+        # 키 문제, 무료 한도 초과(429) 등으로 실패해도 게시판은 멀쩡히 보이게 이유만 돌려준다
+        return jsonify({"error": f"AI 호출 실패: {e}"}), 502
+
+    usage = response.usage_metadata   # 영수증: 토큰을 얼마나 썼는지
     return jsonify({
         "answer": response.text,
-        "total_tokens": response.usage_metadata.total_token_count,
+        "prompt_tokens": usage.prompt_token_count,      # 보낸 토큰 (질문)
+        "answer_tokens": usage.candidates_token_count,  # 받은 토큰 (답)
+        "total_tokens": usage.total_token_count,        # 합계
     })
 
 

@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
+<!-- AI 환영 인사: 새로고침할 때마다 Flask가 Gemini를 불러 답과 토큰 영수증을 보여준다 -->
+<section id="ai-hello" class="ai-hello">
+  <div class="ai-label">* AI 도우미가 말을 건다</div>
+  <p id="ai-answer" class="muted">Gemini에게 물어보는 중…</p>
+  <div id="ai-receipt" class="receipt"></div>
+</section>
 <h1>* 공략 목록</h1>
 <nav class="categories">
   <a href="/" data-cat="">전체</a>
@@ -12,6 +18,25 @@
 
 {% block script %}
 <script>
+  // 0) 화면이 열리면 우리 서버(/api/ai/hello)에 AI 인사를 요청한다.
+  //    브라우저는 구글에 직접 묻지 않는다. API 키는 서버 안에만 있다.
+  fetch("/api/ai/hello")
+    .then((res) => res.json())
+    .then((data) => {
+      const answer = document.getElementById("ai-answer");
+      if (data.error) {
+        answer.textContent = `* ${data.error}`;
+        return;
+      }
+      answer.classList.remove("muted");
+      answer.textContent = `* ${data.answer}`;
+      document.getElementById("ai-receipt").textContent =
+        `토큰 영수증 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
+    })
+    .catch(() => {
+      document.getElementById("ai-answer").textContent = "* AI 서버에 연결하지 못했다.";
+    });
+
   // 주소의 ?category=보스 를 읽어서, 해당 버튼을 강조하고 그 카테고리 글만 요청한다
   const category = new URLSearchParams(location.search).get("category") || "";
   document.querySelectorAll(".categories a").forEach((a) => {
