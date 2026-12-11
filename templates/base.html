@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI 게시판</title>
+  <title>UNDERTALE 공략 게시판</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <header>
-    <a href="/" class="logo">🌱 AI 게시판</a>
-    <a href="/write" class="btn">글쓰기</a>
+    <a href="/" class="logo"><span class="soul">♥</span> UNDERTALE 공략 게시판</a>
+    <a href="/write" class="btn">* 공략 쓰기</a>
   </header>
   <main>
     {% block content %}{% endblock %}

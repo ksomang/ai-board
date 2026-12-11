@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>게시글 목록</h1>
+<h1>* 공략 목록</h1>
+<p class="muted">보스 공략, 엔딩 루트, 퍼즐 풀이를 나누는 곳이에요.</p>
 <ul id="post-list" class="post-list">
   <li class="muted">불러오는 중…</li>
 </ul>
@@ -14,7 +15,7 @@
     .then((posts) => {
       const list = document.getElementById("post-list");
       if (posts.length === 0) {
-        list.innerHTML = '<li class="muted">아직 글이 없어요. 첫 글을 써 보세요!</li>';
+        list.innerHTML = '<li class="muted">* 아직 공략이 없다. 첫 공략을 남겨 보자.</li>';
         return;
       }
       // 3) 글 하나마다 <li> 한 줄을 만들어 화면에 붙인다
