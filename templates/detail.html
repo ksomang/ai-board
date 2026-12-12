@@ -4,7 +4,14 @@
   <p class="muted">불러오는 중…</p>
 </article>
 
-<!-- 4단계에서 여기에 "AI 요약" 버튼이 들어올 자리 -->
+<!-- 4단계: AI 요약. 버튼을 누르면 서버가 글을 꺼내 Gemini에게 요약을 맡긴다 -->
+<section class="ai-summary">
+  <button type="button" id="summary-btn" class="btn">* AI 요약</button>
+  <div id="summary-box" class="summary-box" hidden>
+    <p id="summary-text"></p>
+    <div id="summary-receipt" class="receipt"></div>
+  </div>
+</section>
 
 <section class="comments">
   <h2>댓글</h2>
@@ -50,6 +57,44 @@
       }
       render(data);
     });
+
+  // AI 요약: 글 id만 POST로 보낸다. 본문은 서버가 DB에서 직접 꺼낸다
+  const summaryBtn = document.getElementById("summary-btn");
+  const summaryBox = document.getElementById("summary-box");
+  const summaryText = document.getElementById("summary-text");
+  const summaryReceipt = document.getElementById("summary-receipt");
+
+  summaryBtn.addEventListener("click", () => {
+    summaryBtn.disabled = true;               // 기다리는 동안 잠가서 중복 호출 막기
+    summaryBtn.textContent = "* 요약하는 중…";
+    summaryBox.hidden = false;
+    summaryText.textContent = "";
+    summaryReceipt.textContent = "";
+
+    fetch(`/api/posts/${postId}/summary`, { method: "POST" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) {                     // 실패: 요약 대신 이유를 보여 준다
+          summaryText.textContent = data.error;
+          summaryReceipt.textContent = "잠시 후 다시 눌러 주세요.";
+          return;
+        }
+        summaryText.textContent = data.summary;
+        if (data.stale) {
+          summaryReceipt.textContent = `새 요약을 만들지 못해 댓글 ${data.comment_count}개 기준 예전 요약을 보여 줘요. 최신 댓글은 반영되지 않았어요.`;
+        } else if (data.cached) {
+          summaryReceipt.textContent = `저장된 요약 · 댓글 ${data.comment_count}개 기준 · 토큰 0`;
+        } else {
+          summaryReceipt.textContent =
+            `새로 만든 요약 · 토큰 사용 내역 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
+        }
+      })
+      .catch(() => { summaryText.textContent = "서버에 연결하지 못했어요."; })
+      .finally(() => {                        // 성공이든 실패든 버튼은 다시 풀어 준다
+        summaryBtn.disabled = false;
+        summaryBtn.textContent = "* AI 요약";
+      });
+  });
 
   // 댓글 보내기: 폼이 제출되면 페이지 이동 대신 fetch로 POST
   document.getElementById("comment-form").addEventListener("submit", (e) => {
