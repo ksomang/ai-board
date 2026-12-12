@@ -225,7 +225,7 @@ SEED = [
      "True_Pacifist_Route", [("테미빠", "에필로그 돌아다니는 데만 한 시간 씀"), ("폐허탐험가", "크레딧 감동")]),
 ]
 
-# ── 12/11 추가 공략글 30개 (본문을 길게 쓴 글) ─────────────────────
+# 본문을 길게 쓴 공략글 30개. SEED와 달리 카테고리를 직접 적는다.
 # (카테고리, 제목, 작성자, 태그, 본문, 참고 문서, 댓글 목록)
 MORE = [
     ("보스", "샌즈전 실전편: 패턴별로 살아남는 손가락 습관", "뼈다귀매니아", ["보스", "샌즈", "몰살 루트", "실전"],
@@ -480,7 +480,6 @@ def build_docs():
     now = datetime.now(timezone.utc)
     rows = [(category_of(i), *row) for i, row in enumerate(SEED)] + list(MORE)
     docs = []
-    # 오래된 글부터 60일 전 ~ 어제까지 고르게 흩어 놓는다 (목록 정렬 확인용)
     for i, (category, title, author, tags, content, wiki, comments) in enumerate(rows):
         created = now - timedelta(hours=(len(rows) - i) * 24 - (i % 7))
         docs.append({
@@ -503,7 +502,6 @@ if __name__ == "__main__":
 
     docs = build_docs()
     if "--add" in sys.argv:
-        # 기존 글과 직접 단 댓글은 그대로 두고, 제목이 없는 글만 새로 넣는다
         have = {p["title"] for p in posts.find({}, {"title": 1})}
         new_docs = [d for d in docs if d["title"] not in have]
         if new_docs:

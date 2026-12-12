@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
-<!-- AI 환영 인사: 새로고침할 때마다 Flask가 Gemini를 불러 답과 토큰 영수증을 보여준다 -->
 <section id="ai-hello" class="ai-hello">
   <p id="ai-answer" class="muted">Gemini에게 물어보는 중…</p>
   <div id="ai-receipt" class="receipt"></div>
@@ -17,59 +16,63 @@
 
 {% block script %}
 <script>
-  // 0) 화면이 열리면 우리 서버(/api/ai/hello)에 AI 인사를 요청한다.
-  //    브라우저는 구글에 직접 묻지 않는다. API 키는 서버 안에만 있다.
-  fetch("/api/ai/hello")
-    .then((res) => res.json())
-    .then((data) => {
-      const answer = document.getElementById("ai-answer");
-      if (data.error) {
-        answer.textContent = `* ${data.error}`;
-        return;
-      }
-      answer.classList.remove("muted");
-      answer.textContent = `* ${data.answer}`;
-      // 새로 만든 인사면 토큰 사용 내역, 저장본이면 "이번엔 토큰 0"
-      let receipt;
-      if (data.stale) {
-        receipt = "AI를 부르지 못해 예전 인사를 보여 줘요 · 토큰 0";
-      } else if (data.cached) {
-        receipt = `오늘 저장된 인사 · 이번 토큰 0 (오늘 처음 만들 때 합계 ${data.first_total_tokens})`;
-      } else {
-        receipt = `토큰 사용 내역 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
-      }
-      document.getElementById("ai-receipt").textContent = receipt;
-    })
-    .catch(() => {
-      document.getElementById("ai-answer").textContent = "* AI 서버에 연결하지 못했다.";
-    });
-
-  // 주소의 ?category=보스 를 읽어서, 해당 버튼을 강조하고 그 카테고리 글만 요청한다
   const category = new URLSearchParams(location.search).get("category") || "";
-  document.querySelectorAll(".categories a").forEach((a) => {
-    if (a.dataset.cat === category) a.classList.add("active");
-  });
 
-  // 1) 서버 API에 글 목록을 달라고 요청한다
-  fetch(`/api/posts?category=${encodeURIComponent(category)}`)
-    .then((res) => res.json())           // 2) 응답(JSON 글자)을 자바스크립트 객체로 바꾼다
-    .then((posts) => {
-      const list = document.getElementById("post-list");
-      if (posts.length === 0) {
-        list.innerHTML = '<li class="muted">* 이 카테고리에는 아직 글이 없다. 첫 글을 남겨 보자.</li>';
-        return;
-      }
-      // 3) 글 하나마다 <li> 한 줄을 만들어 화면에 붙인다
-      list.innerHTML = posts.map((p) => `
-        <li>
-          ${p.category ? `<span class="cat">[${esc(p.category)}]</span>` : ""}
-          <a href="/posts/${p.id}" class="title">${esc(p.title)}</a>
-          <div class="meta">
-            ${esc(p.author)} · ${formatDate(p.created_at)} · 댓글 ${p.comments.length}
-          </div>
-          <div>${tagsHtml(p.tags)}</div>
-        </li>
-      `).join("");
+  showGreeting();
+  highlightCategory(category);
+  showPosts(category);
+
+  function showGreeting() {
+    const answer = document.getElementById("ai-answer");
+    fetch("/api/ai/hello")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) {
+          answer.textContent = `* ${data.error}`;
+          return;
+        }
+        answer.classList.remove("muted");
+        answer.textContent = `* ${data.answer}`;
+        document.getElementById("ai-receipt").textContent = greetingReceipt(data);
+      })
+      .catch(() => { answer.textContent = "* AI 서버에 연결하지 못했다."; });
+  }
+
+  function greetingReceipt(data) {
+    if (data.stale) return "AI를 부르지 못해 예전 인사를 보여 줘요 · 토큰 0";
+    if (data.cached) return `오늘 저장된 인사 · 이번 토큰 0 (오늘 처음 만들 때 합계 ${data.first_total_tokens})`;
+    return `토큰 사용 내역 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
+  }
+
+  function highlightCategory(category) {
+    document.querySelectorAll(".categories a").forEach((a) => {
+      if (a.dataset.cat === category) a.classList.add("active");
     });
+  }
+
+  function showPosts(category) {
+    fetch(`/api/posts?category=${encodeURIComponent(category)}`)
+      .then((res) => res.json())
+      .then((posts) => {
+        const list = document.getElementById("post-list");
+        if (posts.length === 0) {
+          list.innerHTML = '<li class="muted">* 이 카테고리에는 아직 글이 없다. 첫 글을 남겨 보자.</li>';
+          return;
+        }
+        list.innerHTML = posts.map(postItemHtml).join("");
+      });
+  }
+
+  function postItemHtml(p) {
+    return `
+      <li>
+        ${p.category ? `<span class="cat">[${escapeHtml(p.category)}]</span>` : ""}
+        <a href="/posts/${p.id}" class="title">${escapeHtml(p.title)}</a>
+        <div class="meta">
+          ${escapeHtml(p.author)} · ${formatDate(p.created_at)} · 댓글 ${p.comments.length}
+        </div>
+        <div>${tagsHtml(p.tags)}</div>
+      </li>`;
+  }
 </script>
 {% endblock %}

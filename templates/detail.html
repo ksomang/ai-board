@@ -4,7 +4,6 @@
   <p class="muted">불러오는 중…</p>
 </article>
 
-<!-- 4단계: AI 요약. 버튼을 누르면 서버가 글을 꺼내 Gemini에게 요약을 맡긴다 -->
 <section class="ai-summary">
   <button type="button" id="summary-btn" class="btn">* AI 요약</button>
   <div id="summary-box" class="summary-box" hidden>
@@ -26,79 +25,80 @@
 
 {% block script %}
 <script>
-  // Flask가 주소의 글 id를 템플릿에 끼워 넣어 준다
   const postId = "{{ post_id }}";
+  const summaryBtn = document.getElementById("summary-btn");
+
+  showPost();
+  summaryBtn.addEventListener("click", requestSummary);
+  document.getElementById("comment-form").addEventListener("submit", submitComment);
+
+  function showPost() {
+    fetch(`/api/posts/${postId}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) {
+          document.getElementById("post").innerHTML = `<p class="muted">${escapeHtml(data.error)}</p>`;
+          return;
+        }
+        render(data);
+      });
+  }
 
   function render(post) {
     document.getElementById("post").innerHTML = `
-      ${post.category ? `<a class="cat" href="/?category=${encodeURIComponent(post.category)}">[${esc(post.category)}]</a>` : ""}
-      <h1>${esc(post.title)}</h1>
-      <div class="meta">${esc(post.author)} · ${formatDate(post.created_at)}</div>
+      ${post.category ? `<a class="cat" href="/?category=${encodeURIComponent(post.category)}">[${escapeHtml(post.category)}]</a>` : ""}
+      <h1>${escapeHtml(post.title)}</h1>
+      <div class="meta">${escapeHtml(post.author)} · ${formatDate(post.created_at)}</div>
       <div>${tagsHtml(post.tags)}</div>
-      <p class="content">${esc(post.content)}</p>
+      <p class="content">${escapeHtml(post.content)}</p>
     `;
     document.getElementById("comment-list").innerHTML =
       post.comments.length === 0
         ? '<li class="muted">첫 댓글을 남겨 보세요.</li>'
         : post.comments.map((c) => `
             <li>
-              <div class="meta">${esc(c.author)} · ${formatDate(c.created_at)}</div>
-              <div>${esc(c.content)}</div>
+              <div class="meta">${escapeHtml(c.author)} · ${formatDate(c.created_at)}</div>
+              <div>${escapeHtml(c.content)}</div>
             </li>`).join("");
   }
 
-  // 글 하나 가져오기
-  fetch(`/api/posts/${postId}`)
-    .then((res) => res.json())
-    .then((data) => {
-      if (data.error) {
-        document.getElementById("post").innerHTML = `<p class="muted">${esc(data.error)}</p>`;
-        return;
-      }
-      render(data);
-    });
-
-  // AI 요약: 글 id만 POST로 보낸다. 본문은 서버가 DB에서 직접 꺼낸다
-  const summaryBtn = document.getElementById("summary-btn");
-  const summaryBox = document.getElementById("summary-box");
-  const summaryText = document.getElementById("summary-text");
-  const summaryReceipt = document.getElementById("summary-receipt");
-
-  summaryBtn.addEventListener("click", () => {
-    summaryBtn.disabled = true;               // 기다리는 동안 잠가서 중복 호출 막기
-    summaryBtn.textContent = "* 요약하는 중…";
-    summaryBox.hidden = false;
-    summaryText.textContent = "";
-    summaryReceipt.textContent = "";
+  // 본문은 보내지 않는다. 서버가 DB의 원본으로 요약한다.
+  function requestSummary() {
+    lockSummaryButton(true);
+    showSummary("", "");
 
     fetch(`/api/posts/${postId}/summary`, { method: "POST" })
       .then((res) => res.json())
       .then((data) => {
-        if (data.error) {                     // 실패: 요약 대신 이유를 보여 준다
-          summaryText.textContent = data.error;
-          summaryReceipt.textContent = "잠시 후 다시 눌러 주세요.";
-          return;
-        }
-        summaryText.textContent = data.summary;
-        if (data.stale) {
-          summaryReceipt.textContent = `새 요약을 만들지 못해 댓글 ${data.comment_count}개 기준 예전 요약을 보여 줘요. 최신 댓글은 반영되지 않았어요.`;
-        } else if (data.cached) {
-          summaryReceipt.textContent = `저장된 요약 · 댓글 ${data.comment_count}개 기준 · 토큰 0`;
-        } else {
-          summaryReceipt.textContent =
-            `새로 만든 요약 · 토큰 사용 내역 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
-        }
+        if (data.error) showSummary(data.error, "잠시 후 다시 눌러 주세요.");
+        else showSummary(data.summary, summaryReceipt(data));
       })
-      .catch(() => { summaryText.textContent = "서버에 연결하지 못했어요."; })
-      .finally(() => {                        // 성공이든 실패든 버튼은 다시 풀어 준다
-        summaryBtn.disabled = false;
-        summaryBtn.textContent = "* AI 요약";
-      });
-  });
+      .catch(() => showSummary("서버에 연결하지 못했어요.", ""))
+      .finally(() => lockSummaryButton(false));
+  }
 
-  // 댓글 보내기: 폼이 제출되면 페이지 이동 대신 fetch로 POST
-  document.getElementById("comment-form").addEventListener("submit", (e) => {
-    e.preventDefault();   // 브라우저 기본 동작(새로고침)을 막는다
+  // 응답을 기다리는 동안 다시 눌러 Gemini를 중복 호출하지 않게 잠근다
+  function lockSummaryButton(locked) {
+    summaryBtn.disabled = locked;
+    summaryBtn.textContent = locked ? "* 요약하는 중…" : "* AI 요약";
+  }
+
+  function showSummary(text, receipt) {
+    document.getElementById("summary-box").hidden = false;
+    document.getElementById("summary-text").textContent = text;
+    document.getElementById("summary-receipt").textContent = receipt;
+  }
+
+  function summaryReceipt(data) {
+    if (data.stale) {
+      return `새 요약을 만들지 못해 댓글 ${data.comment_count}개 기준 예전 요약을 보여 줘요. 최신 댓글은 반영되지 않았어요.`;
+    }
+    if (data.cached) return `저장된 요약 · 댓글 ${data.comment_count}개 기준 · 토큰 0`;
+    return `새로 만든 요약 · 토큰 사용 내역 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
+  }
+
+  function submitComment(e) {
+    e.preventDefault();
     fetch(`/api/posts/${postId}/comments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -111,8 +111,8 @@
       .then((data) => {
         if (data.error) return alert(data.error);
         document.getElementById("c-content").value = "";
-        render(data);       // 서버가 돌려준 최신 글로 다시 그린다
+        render(data);
       });
-  });
+  }
 </script>
 {% endblock %}
