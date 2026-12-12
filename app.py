@@ -1,6 +1,6 @@
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -21,6 +21,7 @@ client = genai.Client()
 mongo = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"), tz_aware=True)
 db = mongo["ai_board"]      # 데이터베이스 이름
 posts = db["posts"]         # 게시글 컬렉션 (글 하나 = 문서 하나)
+ai_cache = db["ai_cache"]   # AI 답을 저장해 두고 다시 쓰는 곳 (지금은 환영 인사 하나)
 
 # 게시판 카테고리 (목록 위 버튼, 글쓰기 선택지와 같은 순서)
 CATEGORIES = ["보스", "루트", "설정", "팁", "질문"]
@@ -147,21 +148,57 @@ def add_comment(post_id):
     return jsonify(to_json(find_post(post_id))), 201
 
 
-# ── 1단계에서 만든 Gemini 테스트 (목록 화면 맨 위 환영 인사 상자가 부른다) ──
+# ── 목록 화면 맨 위 환영 인사 ─────────────────────────────────
+# 새로고침마다 Gemini를 부르면 토큰이 계속 나가서, 하루에 한 번만 만들고 그날은 저장본을 쓴다.
+HELLO_PROMPT = "게시판에 처음 온 사용자에게 건넬 짧은 환영 인사를 한 문장으로 해줘."
+# 인사 규칙 버전. HELLO_PROMPT나 모델을 바꾸면 숫자를 올린다 (요약의 SUMMARY_VERSION과 같은 방식)
+HELLO_VERSION = 1
+KST = timezone(timedelta(hours=9))   # "하루"는 한국 시간 기준
+
+
 @app.route("/api/ai/hello")
 def ai_hello():
+    today = datetime.now(KST).date().isoformat()   # 예: "2026-12-12"
+    saved = ai_cache.find_one({"_id": "hello"})     # 저장된 인사 (없으면 None)
+
+    # 1) 캐시: 오늘 만든 인사이고 규칙 버전도 같으면 저장본을 그대로 준다 (토큰 0)
+    if saved and saved.get("date") == today and saved.get("version") == HELLO_VERSION:
+        return jsonify({
+            "answer": saved["answer"],
+            "cached": True,
+            "first_total_tokens": saved["total_tokens"],   # 오늘 처음 만들 때 쓴 토큰 (참고용)
+        })
+
+    # 2) 오늘 처음이거나 규칙이 바뀌었으면 Gemini에게 새로 만들게 한다
     try:
         response = client.models.generate_content(
             model=os.getenv("GEMINI_MODEL"),
-            contents="게시판에 처음 온 사용자에게 건넬 짧은 환영 인사를 한 문장으로 해줘.",
+            contents=HELLO_PROMPT,
         )
     except Exception as e:
-        # 키 문제, 무료 한도 초과(429) 등으로 실패해도 게시판은 멀쩡히 보이게 이유만 돌려준다
+        # 키 문제, 무료 한도 초과(429) 등. 어제 인사라도 있으면 그걸 보여 주고, 없으면 이유만
+        if saved:
+            return jsonify({"answer": saved["answer"], "cached": True, "stale": True})
         return jsonify({"error": f"AI 호출 실패: {e}"}), 502
 
+    if not response.text:   # 막히거나 빈 답이면 저장하지 않는다
+        return jsonify({"error": "AI가 인사를 만들지 못했어요."}), 502
+
     usage = response.usage_metadata   # 영수증: 토큰을 얼마나 썼는지
+    # 3) 오늘 날짜와 버전을 같이 저장. _id가 "hello"인 문서 하나를 계속 덮어쓴다 (upsert: 없으면 새로 만듦)
+    ai_cache.update_one(
+        {"_id": "hello"},
+        {"$set": {
+            "answer": response.text.strip(),
+            "date": today,
+            "version": HELLO_VERSION,
+            "total_tokens": usage.total_token_count,
+        }},
+        upsert=True,
+    )
     return jsonify({
-        "answer": response.text,
+        "answer": response.text.strip(),
+        "cached": False,
         "prompt_tokens": usage.prompt_token_count,      # 보낸 토큰 (질문)
         "answer_tokens": usage.candidates_token_count,  # 받은 토큰 (답)
         "total_tokens": usage.total_token_count,        # 합계

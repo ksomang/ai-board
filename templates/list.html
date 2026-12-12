@@ -29,8 +29,16 @@
       }
       answer.classList.remove("muted");
       answer.textContent = `* ${data.answer}`;
-      document.getElementById("ai-receipt").textContent =
-        `토큰 사용 내역 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
+      // 새로 만든 인사면 토큰 사용 내역, 저장본이면 "이번엔 토큰 0"
+      let receipt;
+      if (data.stale) {
+        receipt = "AI를 부르지 못해 예전 인사를 보여 줘요 · 토큰 0";
+      } else if (data.cached) {
+        receipt = `오늘 저장된 인사 · 이번 토큰 0 (오늘 처음 만들 때 합계 ${data.first_total_tokens})`;
+      } else {
+        receipt = `토큰 사용 내역 · 보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
+      }
+      document.getElementById("ai-receipt").textContent = receipt;
     })
     .catch(() => {
       document.getElementById("ai-answer").textContent = "* AI 서버에 연결하지 못했다.";
