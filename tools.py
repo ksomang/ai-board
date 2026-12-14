@@ -7,7 +7,7 @@ import json
 
 from bson import ObjectId
 
-from rag import posts
+from rag import MIN_EVIDENCE_SCORE, posts, search
 
 TOOLS = {}
 
@@ -28,6 +28,39 @@ def list_tools():
 
 def call_tool(name, arguments):
     return TOOLS[name]["run"](**arguments)
+
+
+@tool(
+    name="search_posts",
+    description="검색어와 뜻이 가까운 게시글을 찾아 ID, 제목, 유사도 점수를 점수 높은 순으로 돌려준다. "
+                "relevant가 false인 글은 점수가 낮아 근거로 쓰기 어렵다. 자세한 내용은 get_post로 본다.",
+    input_schema={
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "찾을 내용 (자연어 문장도 됨)"},
+            "limit": {"type": "integer", "description": "돌려받을 글 수 (기본 5)"},
+        },
+        "required": ["query"],
+        "additionalProperties": False,
+    },
+)
+def search_posts(query, limit=5):
+    return {
+        "results": [
+            {
+                "post_id": post["post_id"],
+                "title": post["title"],
+                "score": round(post["best_score"], 4),
+                "relevant": post["best_score"] >= MIN_EVIDENCE_SCORE,
+                "snippet": best_chunk_body(post)[:80],
+            }
+            for post in search(query)[:limit]
+        ]
+    }
+
+
+def best_chunk_body(post):
+    return " ".join(post["chunks"][0]["text"].splitlines()[3:])  # 앞 3줄은 머리말
 
 
 @tool(
