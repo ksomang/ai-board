@@ -10,7 +10,7 @@ from pymongo import MongoClient
 
 from rag import NO_EVIDENCE_ANSWER, cited_sources, find_evidence, refresh_post_chunks_in_background, request_answer
 from summary import incomplete_reason, is_fresh_summary, request_summary, save_summary
-from agent import AgentError, run_agent
+from agent import AgentError, run_agent, summarized_step
 from tools import call_tool
 
 load_dotenv()
@@ -51,6 +51,11 @@ def page_detail(post_id):
 @app.route("/write")
 def page_write():
     return render_template("write.html", categories=CATEGORIES)
+
+
+@app.route("/agent")
+def page_agent():
+    return render_template("agent.html", request_max_chars=AGENT_REQUEST_MAX_CHARS)
 
 
 @app.route("/ask")
@@ -290,7 +295,8 @@ def agent_run():
     if len(agent_request) > AGENT_REQUEST_MAX_CHARS:
         return jsonify({"error": f"요청은 {AGENT_REQUEST_MAX_CHARS}자 안으로 적어 주세요."}), 400
     try:
-        return jsonify(run_agent(agent_request))
+        run = run_agent(agent_request)
+        return jsonify({**run, "steps": [summarized_step(s) for s in run["steps"]]})
     except AgentError as e:
         return jsonify({"error": str(e)}), 502
     except Exception as e:

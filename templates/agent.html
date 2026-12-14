@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>* AI Agent</h1>
+<p class="meta">게시판 질문 답변, 중복 글 확인, 제목·태그 추천, 글·댓글 요약을 부탁할 수 있어요.</p>
+<form id="agent-form" class="ask-form">
+  <input id="agent-request" maxlength="{{ request_max_chars }}" placeholder="* 예: '샌즈 너무 어려워요' 글 댓글들 어떤 분위기야?" required>
+  <button type="submit" id="agent-btn" class="btn">* 맡기기</button>
+</form>
+
+<section id="agent-box" class="answer-box" hidden>
+  <p id="agent-answer" class="answer-text"></p>
+  <div id="agent-sources-area" hidden>
+    <div class="meta">근거 글</div>
+    <ol id="agent-sources" class="sources"></ol>
+  </div>
+  <div id="agent-failures-area" hidden>
+    <div class="meta">실패한 tool</div>
+    <ul id="agent-failures" class="failures"></ul>
+  </div>
+  <div class="meta">실행 과정</div>
+  <ol id="agent-steps" class="agent-steps"></ol>
+  <div id="agent-receipt" class="receipt"></div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+  const TYPE_LABELS = {
+    board_question: "게시판 질문 답변", duplicate_check: "중복 글 확인",
+    writing_help: "글쓰기 보조", comment_summary: "댓글 요약", unknown: "분류할 수 없음",
+  };
+  const agentBtn = document.getElementById("agent-btn");
+  document.getElementById("agent-form").addEventListener("submit", runAgent);
+
+  function runAgent(e) {
+    e.preventDefault();
+    const request = document.getElementById("agent-request").value.trim();
+    if (!request) return;
+    const started = performance.now();
+    lockAgentButton(true);
+    fetch("/api/agent/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) return showError(data.error);
+        showRun(data, ((performance.now() - started) / 1000).toFixed(1));
+      })
+      .catch(() => showError("서버에 연결하지 못했어요."))
+      .finally(() => lockAgentButton(false));
+  }
+
+  function lockAgentButton(locked) {
+    agentBtn.disabled = locked;
+    agentBtn.textContent = locked ? "* 일하는 중…" : "* 맡기기";
+  }
+
+  function showError(message) {
+    document.getElementById("agent-box").hidden = false;
+    document.getElementById("agent-answer").textContent = message;
+    ["agent-sources-area", "agent-failures-area"].forEach((id) => (document.getElementById(id).hidden = true));
+    document.getElementById("agent-steps").innerHTML = "";
+    document.getElementById("agent-receipt").textContent = "실행 로그에 실패로 남겼어요. 잠시 후 다시 맡겨 주세요.";
+  }
+
+  function showRun(run, seconds) {
+    document.getElementById("agent-box").hidden = false;
+    document.getElementById("agent-answer").textContent = run.answer;
+
+    document.getElementById("agent-sources-area").hidden = run.sources.length === 0;
+    document.getElementById("agent-sources").innerHTML = run.sources
+      .map((s) => `<li><a href="/posts/${encodeURIComponent(s.post_id)}">${escapeHtml(s.title)}</a> <span class="muted">${escapeHtml(s.post_id)}</span></li>`)
+      .join("");
+
+    document.getElementById("agent-failures-area").hidden = run.failures.length === 0;
+    document.getElementById("agent-failures").innerHTML = run.failures
+      .map((f) => `<li>${escapeHtml(f.tool)}: ${escapeHtml(f.message)} <span class="muted">(${escapeHtml(f.type)})</span></li>`)
+      .join("");
+
+    const classified = `<li class="muted">요청 유형: ${escapeHtml(TYPE_LABELS[run.request_type] || run.request_type)} · ${escapeHtml(run.classify_reason)}</li>`;
+    document.getElementById("agent-steps").innerHTML = classified + run.steps
+      .map((s) => `<li><span class="tool-name">${escapeHtml(s.tool)}</span> ${escapeHtml(JSON.stringify(s.arguments))}
+        <div class="${s.ok ? "muted" : "tool-error"}">${escapeHtml(s.ok ? s.result_summary : `실패 ${s.error.type}: ${s.error.message}`)}</div></li>`)
+      .join("") + (run.stopped_by_limit ? `<li class="tool-error">반복 한도에 닿아 지금까지의 결과로 답을 마무리했어요.</li>` : "");
+
+    document.getElementById("agent-receipt").textContent =
+      `사용한 tool: ${run.tools_used.join(", ")} · 반복 ${run.loops}번 · ${seconds}초 · 실행 로그 저장됨 (${run.run_id || "저장 실패"})`;
+  }
+</script>
+{% endblock %}

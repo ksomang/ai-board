@@ -6,15 +6,18 @@
 import json
 import os
 import time
+from datetime import datetime, timezone
 from typing import Literal
 
 from google.genai import types
 from google.genai.errors import ServerError
 from pydantic import BaseModel
 
-from rag import client
+from rag import client, db
 from summary import incomplete_reason
 from tools import call_tool, list_tools
+
+agent_runs = db["agent_runs"]
 
 MAX_STEPS = 5
 UNKNOWN_ANSWER = ("이 요청은 제가 도울 수 있는 일이 아니에요. 저는 게시판 질문 답변, 중복 글 확인, "
@@ -88,8 +91,23 @@ WRAP_UP = "tool은 더 쓸 수 없어요. 지금까지 받은 tool 결과만으�
 
 
 def run_agent(request, max_steps=MAX_STEPS):
+    started_at = datetime.now(timezone.utc)
+    started = time.perf_counter()
+    run = {"request": request, "request_type": None, "classify_reason": None, "steps": []}
+    try:
+        return process(run, max_steps)
+    except Exception as error:
+        run["error"] = repr(error)
+        raise AgentError(f"Agent 실행이 중간에 실패했어요: {error}") from error
+    finally:  # 성공해도 실패해도, 어디까지 갔는지 실행 단위로 남긴다
+        run["duration_ms"] = round((time.perf_counter() - started) * 1000)
+        save_run(run, started_at)
+
+
+def process(run, max_steps):
+    request = run["request"]
     request_type, reason = classify(request)
-    run = {"request": request, "request_type": request_type, "classify_reason": reason, "steps": []}
+    run.update({"request_type": request_type, "classify_reason": reason})
     if request_type == UNKNOWN:
         return finish_unknown(run)
 
@@ -205,6 +223,40 @@ def finish_unknown(run):
     finished = finish(run, answer, 0, stopped_by_limit=False)
     finished["sources"] = [{"post_id": r["post_id"], "title": r["title"]} for r in related]
     return finished
+
+
+def save_run(run, started_at):
+    record = {
+        **{key: value for key, value in run.items() if key != "steps"},
+        "steps": [summarized_step(s) for s in run["steps"]],
+        "created_at": started_at,
+    }
+    try:
+        run["run_id"] = str(agent_runs.insert_one(record).inserted_id)
+    except Exception as log_error:  # 로그 저장이 실패해도 답은 돌려준다
+        print("[agent 로그 저장 실패]", repr(log_error))
+
+
+def summarized_step(step):
+    """로그에는 tool 결과 전체(글 본문 등) 대신 무엇을 받았는지만 짧게 남긴다."""
+    record = {key: value for key, value in step.items() if key != "result"}
+    if step["ok"]:
+        record["result_summary"] = result_summary(step["tool"], step["result"])
+    return record
+
+
+def result_summary(tool_name, result):
+    if tool_name == "search_posts":
+        return "검색 결과: " + ", ".join(f"{r['title']}({r['score']})" for r in result["results"]) if result["results"] else "검색 결과 없음"
+    if tool_name == "get_post":
+        return f"글 '{result['title']}' 원문, 댓글 {len(result['comments'])}개"
+    if tool_name == "summarize_thread":
+        return f"글 '{result['title']}' 요약" + (" (저장된 요약)" if result["cached"] else "")
+    if tool_name == "suggest_tags":
+        return "추천 태그: " + ", ".join(result["tags"])
+    if tool_name == "detect_duplicate":
+        return f"중복 {'있음' if result['has_duplicate'] else '없음'}: " + ", ".join(f"{c['title']}({c['score']})" for c in result["candidates"])
+    return ""
 
 
 def collect_sources(steps, answer):
