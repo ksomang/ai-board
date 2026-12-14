@@ -5,10 +5,15 @@
 """
 import json
 import re
+import time
+from datetime import datetime, timezone
 
 from bson import ObjectId
+from google.genai.errors import APIError
 
-from rag import MIN_EVIDENCE_SCORE, posts, search
+from rag import MIN_EVIDENCE_SCORE, db, posts, search
+
+tool_logs = db["tool_logs"]
 
 TOOLS = {}
 
@@ -27,17 +32,54 @@ def list_tools():
     ]
 
 
-class ToolInputError(Exception):
-    pass
+class ToolError(Exception):
+    def __init__(self, kind, message):
+        super().__init__(message)
+        self.kind = kind
+        self.message = message
 
 
 def call_tool(name, arguments):
+    started = time.perf_counter()
+    hidden_detail = None
+    try:
+        response = {"ok": True, "tool": name, "result": run_checked(name, arguments)}
+    except ToolError as error:
+        response = failure(name, error.kind, error.message)
+    except Exception as error:  # 예상 못 한 오류도 같은 모양으로. 자세한 내용은 LLM에게 안 보이고 로그에만
+        response = failure(name, "internal_error", "tool 실행 중 문제가 생겼어요.")
+        hidden_detail = repr(error)
+    save_log(name, arguments, response, started, hidden_detail)
+    return response
+
+
+def run_checked(name, arguments):
     if name not in TOOLS:
-        raise ToolInputError(f"없는 tool이에요: {name}")
+        raise ToolError("unknown_tool", f"없는 tool이에요: {name}")
     problems = input_problems(TOOLS[name]["input_schema"], arguments)
     if problems:
-        raise ToolInputError(" / ".join(problems))
+        raise ToolError("invalid_input", " / ".join(problems))
     return TOOLS[name]["run"](**arguments)
+
+
+def failure(name, kind, message):
+    return {"ok": False, "tool": name, "error": {"type": kind, "message": message}}
+
+
+def save_log(name, arguments, response, started, hidden_detail):
+    error = response.get("error", {})
+    try:
+        tool_logs.insert_one({
+            "tool": name,
+            "arguments": arguments,
+            "ok": response["ok"],
+            "error_type": error.get("type"),
+            "error_message": hidden_detail or error.get("message"),
+            "duration_ms": round((time.perf_counter() - started) * 1000),
+            "created_at": datetime.now(timezone.utc),
+        })
+    except Exception as log_error:  # 로그 저장이 실패해도 tool 결과는 돌려줌
+        print("[tool 로그 저장 실패]", repr(log_error))
 
 
 def input_problems(schema, arguments):
@@ -87,6 +129,10 @@ def value_problems(key, rule, value):
     },
 )
 def search_posts(query, limit=5):
+    try:
+        found = search(query)
+    except APIError as error:
+        raise ToolError("ai_failed", f"임베딩 API 호출이 실패했어요 ({error.code}). 잠시 뒤 다시 시도하세요.")
     return {
         "results": [
             {
@@ -96,7 +142,7 @@ def search_posts(query, limit=5):
                 "relevant": post["best_score"] >= MIN_EVIDENCE_SCORE,
                 "snippet": best_chunk_body(post)[:80],
             }
-            for post in search(query)[:limit]
+            for post in found[:limit]
         ]
     }
 
@@ -120,6 +166,8 @@ def best_chunk_body(post):
 )
 def get_post(post_id):
     post = posts.find_one({"_id": ObjectId(post_id)})
+    if post is None:
+        raise ToolError("not_found", f"그런 글이 없어요: {post_id}")
     return {
         "post_id": str(post["_id"]),
         "title": post["title"],
@@ -139,9 +187,6 @@ if __name__ == "__main__":
         print(json.dumps(list_tools(), ensure_ascii=False, indent=2))
     elif len(sys.argv) >= 3 and sys.argv[1] == "call":
         arguments = json.loads(sys.argv[3]) if len(sys.argv) >= 4 else {}
-        try:
-            print(json.dumps(call_tool(sys.argv[2], arguments), ensure_ascii=False, indent=2))
-        except ToolInputError as error:
-            print("[입력 오류]", error)
+        print(json.dumps(call_tool(sys.argv[2], arguments), ensure_ascii=False, indent=2))
     else:
         print(__doc__)
