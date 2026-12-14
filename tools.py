@@ -4,6 +4,7 @@
       python tools.py call 이름 '{"키": "값"}'   → tool 하나 실행 (MCP의 tools/call에 해당)
 """
 import json
+import re
 
 from bson import ObjectId
 
@@ -26,8 +27,47 @@ def list_tools():
     ]
 
 
+class ToolInputError(Exception):
+    pass
+
+
 def call_tool(name, arguments):
+    if name not in TOOLS:
+        raise ToolInputError(f"없는 tool이에요: {name}")
+    problems = input_problems(TOOLS[name]["input_schema"], arguments)
+    if problems:
+        raise ToolInputError(" / ".join(problems))
     return TOOLS[name]["run"](**arguments)
+
+
+def input_problems(schema, arguments):
+    if not isinstance(arguments, dict):
+        return ["입력은 {키: 값} 모양이어야 해요."]
+    properties = schema["properties"]
+    problems = [f"{key}가 빠졌어요." for key in schema.get("required", []) if key not in arguments]
+    problems += [f"{key}는 받지 않는 입력이에요." for key in arguments if key not in properties]
+    for key, value in arguments.items():
+        if key in properties:
+            problems += value_problems(key, properties[key], value)
+    return problems
+
+
+def value_problems(key, rule, value):
+    if rule["type"] == "string":
+        if not isinstance(value, str):
+            return [f"{key}는 문자열이어야 해요."]
+        if len(value.strip()) < rule.get("minLength", 0):  # 공백만 있는 것도 빈 것으로
+            return [f"{key}가 비었어요."]
+        if len(value) > rule.get("maxLength", len(value)):
+            return [f"{key}는 {rule['maxLength']}자까지예요."]
+        if "pattern" in rule and not re.search(rule["pattern"], value):
+            return [f"{key} 모양이 맞지 않아요."]
+    if rule["type"] == "integer":
+        if isinstance(value, bool) or not isinstance(value, int):  # 파이썬에선 True도 int라서 따로 막음
+            return [f"{key}는 정수여야 해요."]
+        if not rule.get("minimum", value) <= value <= rule.get("maximum", value):
+            return [f"{key}는 {rule['minimum']}~{rule['maximum']} 사이여야 해요."]
+    return []
 
 
 @tool(
@@ -38,8 +78,9 @@ def call_tool(name, arguments):
     input_schema={
         "type": "object",
         "properties": {
-            "query": {"type": "string", "description": "찾을 내용 (자연어 문장도 됨)"},
-            "limit": {"type": "integer", "description": "돌려받을 글 수 (기본 5)"},
+            "query": {"type": "string", "description": "찾을 내용 (자연어 문장도 됨)",
+                      "minLength": 1, "maxLength": 200},
+            "limit": {"type": "integer", "description": "돌려받을 글 수 (기본 5)", "minimum": 1, "maximum": 10},
         },
         "required": ["query"],
         "additionalProperties": False,
@@ -71,7 +112,7 @@ def best_chunk_body(post):
     input_schema={
         "type": "object",
         "properties": {
-            "post_id": {"type": "string", "description": "게시글 ID (24자리 16진수)"},
+            "post_id": {"type": "string", "description": "게시글 ID (24자리 16진수)", "pattern": "^[0-9a-f]{24}$"},
         },
         "required": ["post_id"],
         "additionalProperties": False,
@@ -98,6 +139,9 @@ if __name__ == "__main__":
         print(json.dumps(list_tools(), ensure_ascii=False, indent=2))
     elif len(sys.argv) >= 3 and sys.argv[1] == "call":
         arguments = json.loads(sys.argv[3]) if len(sys.argv) >= 4 else {}
-        print(json.dumps(call_tool(sys.argv[2], arguments), ensure_ascii=False, indent=2))
+        try:
+            print(json.dumps(call_tool(sys.argv[2], arguments), ensure_ascii=False, indent=2))
+        except ToolInputError as error:
+            print("[입력 오류]", error)
     else:
         print(__doc__)
