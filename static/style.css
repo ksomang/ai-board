@@ -37,3 +37,11 @@ select { padding: 10px; background: #000; color: #fff; border: 3px solid #fff; f
 .summary-box { border: 3px solid #ffeb3b; padding: 12px 16px; margin-top: 10px; }
 .summary-box p { margin: 0 0 6px; white-space: pre-wrap; line-height: 1.7; }
 .btn:disabled { color: #777; border-color: #777; cursor: default; }
+.header-actions { display: flex; gap: 8px; }
+.ask-form { flex-direction: row; }
+.ask-form input { flex: 1; }
+.answer-box { border: 3px solid #ffeb3b; padding: 12px 16px; margin-top: 18px; }
+.answer-text { white-space: pre-wrap; line-height: 1.7; margin: 0 0 12px; }
+.answer-box.no-evidence { border-color: #888; }
+.sources { margin: 0 0 10px; padding-left: 18px; }
+.sources a { color: #ff9f1c; }

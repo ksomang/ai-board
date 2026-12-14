@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>* AI 도우미</h1>
+<p class="muted">게시판 공략글을 찾아 보고 답해요. 게시판에 없는 내용은 모른다고 해요.</p>
+<form id="ask-form" class="ask-form">
+  <input id="question" maxlength="{{ question_max_chars }}" placeholder="* 예: 해골 보스 광선 피하는 법" required>
+  <button type="submit" id="ask-btn" class="btn">* 묻기</button>
+</form>
+
+<section id="answer-box" class="answer-box" hidden>
+  <p id="answer-text" class="answer-text"></p>
+  <div id="sources-area" hidden>
+    <div class="meta">참고한 글</div>
+    <ol id="sources" class="sources"></ol>
+  </div>
+  <div id="answer-receipt" class="receipt"></div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+  const askBtn = document.getElementById("ask-btn");
+  document.getElementById("ask-form").addEventListener("submit", ask);
+
+  function ask(e) {
+    e.preventDefault();
+    const question = document.getElementById("question").value.trim();
+    if (!question) return;
+
+    lockAskButton(true);
+    fetch("/api/rag/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) showAnswer({ answer: data.error, sources: [] }, "잠시 후 다시 물어봐 주세요.");
+        else showAnswer(data, answerReceipt(data));
+      })
+      .catch(() => showAnswer({ answer: "서버에 연결하지 못했어요.", sources: [] }, ""))
+      .finally(() => lockAskButton(false));
+  }
+
+  // 응답을 기다리는 동안 Enter나 버튼으로 같은 질문을 또 보내지 않게 잠근다
+  function lockAskButton(locked) {
+    askBtn.disabled = locked;
+    askBtn.textContent = locked ? "* 찾는 중…" : "* 묻기";
+  }
+
+  function showAnswer(data, receipt) {
+    const box = document.getElementById("answer-box");
+    box.hidden = false;
+    box.classList.toggle("no-evidence", !data.enough_evidence);
+    document.getElementById("answer-text").textContent = data.answer;
+    document.getElementById("sources-area").hidden = data.sources.length === 0;
+    document.getElementById("sources").innerHTML = data.sources
+      .map((s) => `<li><a href="/posts/${encodeURIComponent(s.post_id)}">${escapeHtml(s.title)}</a></li>`)
+      .join("");
+    document.getElementById("answer-receipt").textContent = receipt;
+  }
+
+  function answerReceipt(data) {
+    if (data.total_tokens === undefined) return "근거 부족 · 관련 글이 없어 AI를 부르지 않았어요 · 토큰 0";
+    const usage = `보낸 ${data.prompt_tokens} · 받은 ${data.answer_tokens} · 합계 ${data.total_tokens}`;
+    if (!data.enough_evidence) return `근거 부족 · AI가 글을 읽고 답이 없다고 판단했어요 · ${usage}`;
+    return `토큰 사용 내역 · ${usage}`;
+  }
+</script>
+{% endblock %}

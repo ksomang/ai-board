@@ -60,6 +60,11 @@ def page_write():
     return render_template("write.html", categories=CATEGORIES)
 
 
+@app.route("/ask")
+def page_ask():
+    return render_template("ask.html", question_max_chars=QUESTION_MAX_CHARS)
+
+
 @app.get("/api/posts")
 def list_posts():
     category = request.args.get("category", "").strip()
