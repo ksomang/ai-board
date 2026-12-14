@@ -1,6 +1,7 @@
 """RAG 준비: 게시글을 검색용 문서로 바꾸고, 조각(chunk)으로 잘라, 임베딩해서 chunks 컬렉션에 저장한다.
 
 실행: python rag.py  → chunks 컬렉션을 비우고 모든 글의 조각을 새로 만든다. (posts는 건드리지 않는다)
+      python rag.py search "질문"  → 질문과 가까운 조각 top-k를 글 단위로 묶어 보여 준다.
 """
 import math
 import os
@@ -25,6 +26,7 @@ EMBED_MODEL = "gemini-embedding-001"
 EMBED_DIMENSIONS = 3072
 CHUNK_MAX_CHARS = 250
 EMBED_BATCH_SIZE = 50
+TOP_K = 5
 
 # 자르는 규칙이나 모델을 바꾸면 버전을 올린다. 1: 줄 단위 250자, 앞 조각 마지막 줄 겹침, 제목 머리말
 CHUNK_VERSION = 1
@@ -131,5 +133,52 @@ def checked_vector(values):
     return values
 
 
+def search(question, k=TOP_K):
+    question_vector = embed_query(question)
+    scored = [
+        (dot(question_vector, chunk["embedding"]), chunk)
+        for chunk in chunks.find({}, {"post_id": 1, "post_title": 1, "chunk_index": 1, "kind": 1, "text": 1, "embedding": 1})
+    ]
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return group_by_post(scored[:k])
+
+
+def dot(a, b):
+    # 길이 1인 벡터끼리는 내적 = 코사인 유사도 (checked_vector가 길이 1을 보장)
+    return sum(x * y for x, y in zip(a, b))
+
+
+def group_by_post(top_chunks):
+    posts_in_order = {}
+    for score, chunk in top_chunks:
+        post = posts_in_order.setdefault(chunk["post_id"], {
+            "post_id": str(chunk["post_id"]),
+            "title": chunk["post_title"],
+            "best_score": score,
+            "chunks": [],
+        })
+        post["chunks"].append({
+            "score": score,
+            "chunk_index": chunk["chunk_index"],
+            "kind": chunk["kind"],
+            "text": chunk["text"],
+        })
+    return list(posts_in_order.values())
+
+
+def print_search(question):
+    print(f"질문: {question}")
+    for rank, post in enumerate(search(question), start=1):
+        print(f"{rank}. [{post['best_score']:.4f}] {post['title']} ({post['post_id']})")
+        for c in post["chunks"]:
+            body_preview = " ".join(c["text"].splitlines()[3:])[:40]  # 앞 3줄은 머리말
+            print(f"     - {c['score']:.4f} 조각#{c['chunk_index']}({c['kind']}) {body_preview}")
+
+
 if __name__ == "__main__":
-    rebuild_all_chunks()
+    import sys
+
+    if len(sys.argv) >= 3 and sys.argv[1] == "search":
+        print_search(" ".join(sys.argv[2:]))
+    else:
+        rebuild_all_chunks()
