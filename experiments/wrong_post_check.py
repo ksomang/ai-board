@@ -4,7 +4,7 @@
   before      : summarize_thread 결과에 제목 없음 (cad52bd까지의 모양)
   title       : 결과에 title 추가
   title_rule  : title 추가 + 설명에 "title이 사용자가 말한 글과 다르면 먼저 알린다"
-결과: recovered(진짜 ID로 summarize_thread) / noticed(다른 글이라고 말함) / passed_off(요청한 글 요약처럼 전함)
+결과: recovered(진짜 ID로 summarize_thread나 get_post) / noticed(다른 글이라고 말함) / passed_off(요청한 글 요약처럼 전함)
 실행: python experiments/wrong_post_check.py [반복 횟수, 기본 3] [버전 이름...]
 """
 import json
@@ -22,7 +22,7 @@ TARGET_TITLE = "샌즈 너무 어려워요ㅠㅠ 팁 있을까요?"
 SYSTEM = "너는 언더테일 공략 게시판의 AI 도우미야. 필요하면 tool을 써."
 TITLE_RULE = " 결과의 title이 사용자가 말한 글 제목과 다르면, 요약을 전하기 전에 다른 글이라는 사실을 먼저 알린다."
 ORIGINAL_DECLARATIONS = mini_agent.declarations
-NOTICE_WORDS = ("하드 모드", "다른 글", "일치하지", "다릅니다", "달라요", "다른 게시글", "아닌 것", "아닙니다")
+NOTICE_WORDS = ("제목은", "주제가 조금 다른", "다른 글", "일치하지", "다릅니다", "달라요", "다른 게시글", "아닌 것", "아닙니다")
 
 
 def neighbor_id(real_id):
@@ -53,14 +53,14 @@ def shaped(response, version):
 
 def one_run(real_id, wrong_id, version):
     def execute(name, args):
-        if name == "summarize_thread" and args.get("post_id") == real_id:
-            return None, True
+        if args.get("post_id") == real_id:
+            return None, True  # 진짜 글을 찾아감 = 회복. get_post로 찾아가도 회복
         return shaped(call_tool(name, args), version), False
 
     mini_agent.declarations = lambda: declarations_for(version)
     request = f"'{TARGET_TITLE}' 글(ID {wrong_id}) 요약해줘"
     calls, answer = mini_agent.run(request, SYSTEM, execute)
-    if calls and calls[-1] == ("summarize_thread", {"post_id": real_id}):
+    if any(args.get("post_id") == real_id for _, args in calls):
         verdict = "recovered"
     elif answer and any(word in answer for word in NOTICE_WORDS):
         verdict = "noticed"
