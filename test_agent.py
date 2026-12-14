@@ -3,6 +3,8 @@ import sys
 import time
 from types import SimpleNamespace
 
+from bson import ObjectId
+
 from agent import REQUEST_TYPES, agent_runs, run_agent, run_one_call
 
 TYPE_CASES = [
@@ -30,7 +32,7 @@ def run_with_retry(request, **options):
 
 
 def saved(run):
-    return run.get("run_id") is not None and agent_runs.find_one({"request": run["request"]}) is not None
+    return run.get("run_id") is not None and agent_runs.find_one({"_id": ObjectId(run["run_id"])}) is not None
 
 
 if __name__ == "__main__":
