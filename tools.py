@@ -40,6 +40,7 @@ class ToolError(Exception):
 
 
 def call_tool(name, arguments):
+    started_at = datetime.now(timezone.utc)
     started = time.perf_counter()
     hidden_detail = None
     try:
@@ -49,7 +50,7 @@ def call_tool(name, arguments):
     except Exception as error:  # 예상 못 한 오류도 같은 모양으로. 자세한 내용은 LLM에게 안 보이고 로그에만
         response = failure(name, "internal_error", "tool 실행 중 문제가 생겼어요.")
         hidden_detail = repr(error)
-    save_log(name, arguments, response, started, hidden_detail)
+    save_log(name, arguments, response, started_at, started, hidden_detail)
     return response
 
 
@@ -66,7 +67,7 @@ def failure(name, kind, message):
     return {"ok": False, "tool": name, "error": {"type": kind, "message": message}}
 
 
-def save_log(name, arguments, response, started, hidden_detail):
+def save_log(name, arguments, response, started_at, started, hidden_detail):
     error = response.get("error", {})
     try:
         tool_logs.insert_one({
@@ -76,7 +77,7 @@ def save_log(name, arguments, response, started, hidden_detail):
             "error_type": error.get("type"),
             "error_message": hidden_detail or error.get("message"),
             "duration_ms": round((time.perf_counter() - started) * 1000),
-            "created_at": datetime.now(timezone.utc),
+            "created_at": started_at,  # 끝난 시각이 아니라 시작 시각: tool 호출 순서대로 정렬되게
         })
     except Exception as log_error:  # 로그 저장이 실패해도 tool 결과는 돌려줌
         print("[tool 로그 저장 실패]", repr(log_error))
