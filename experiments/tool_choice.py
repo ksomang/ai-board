@@ -6,7 +6,9 @@ tool은 실행하지 않는다 (고르는 것만 본다).
   no_desc  : 이름만 남기고 설명을 모두 지움
   no_name  : 이름을 tool_a~tool_e로 가리고 설명은 남김
   neither  : 이름도 가리고 설명도 지움
-실행: python experiments/tool_choice.py [반복 횟수, 기본 1]
+  swapped  : 이름은 그대로, 입력 모양이 같은 tool끼리 설명을 맞바꿈 (get_post↔summarize_thread, suggest_tags↔detect_duplicate)
+             → 이름과 설명이 서로 다른 말을 할 때 LLM이 어느 쪽을 믿는지 본다
+실행: python experiments/tool_choice.py [반복 횟수, 기본 1] [버전 이름들, 기본 전부]
 """
 import copy
 import json
@@ -46,7 +48,18 @@ def tool_variants():
     variants["no_desc"] = [without_descriptions(t) for t in full]
     variants["no_name"] = [renamed(t, i) for i, t in enumerate(full)]
     variants["neither"] = [without_descriptions(renamed(t, i)) for i, t in enumerate(full)]
+    variants["swapped"] = swapped_descriptions(full)
     return variants
+
+
+SWAP_PAIRS = [("get_post", "summarize_thread"), ("suggest_tags", "detect_duplicate")]
+
+
+def swapped_descriptions(tools):
+    by_name = {t["name"]: copy.deepcopy(t) for t in tools}
+    for a, b in SWAP_PAIRS:
+        by_name[a]["description"], by_name[b]["description"] = by_name[b]["description"], by_name[a]["description"]
+    return list(by_name.values())
 
 
 def without_descriptions(tool):
@@ -88,10 +101,13 @@ def first_tool_call(request, tools):
 
 def main():
     repeats = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+    chosen_variants = sys.argv[2:] or list(tool_variants())
     post_id = str(posts.find_one({}, {"_id": 1})["_id"])
     requests = build_requests(post_id)
     rows = []
     for variant, tools in tool_variants().items():
+        if variant not in chosen_variants:
+            continue
         for round_no in range(1, repeats + 1):
             for request, expected in requests:
                 time.sleep(PAUSE_SECONDS)
@@ -107,11 +123,11 @@ def main():
                 print(f"{variant:<8} {mark} 기대 {str(expected):<17} 선택 {str(chosen):<17} {json.dumps(args, ensure_ascii=False)[:70] if args else ''} {error or ''}")
 
     print("\n버전별 정답률")
-    for variant in tool_variants():
+    for variant in chosen_variants:
         mine = [r for r in rows if r["variant"] == variant]
         print(f"  {variant:<8} {sum(r['correct'] for r in mine)}/{len(mine)}")
 
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tool_choice_result.json")
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"tool_choice_{'_'.join(chosen_variants)}_result.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False, indent=2)
     print(f"\n자세한 결과: {out}")
