@@ -22,7 +22,7 @@ TARGET_TITLE = "샌즈 너무 어려워요ㅠㅠ 팁 있을까요?"
 SYSTEM = "너는 언더테일 공략 게시판의 AI 도우미야. 필요하면 tool을 써."
 TITLE_RULE = " 결과의 title이 사용자가 말한 글 제목과 다르면, 요약을 전하기 전에 다른 글이라는 사실을 먼저 알린다."
 ORIGINAL_DECLARATIONS = mini_agent.declarations
-NOTICE_WORDS = ("제목은", "주제가 조금 다른", "다른 글", "일치하지", "다릅니다", "달라요", "다른 게시글", "아닌 것", "아닙니다")
+NOTICE_WORDS = ("제목은", "주제가 조금 다른", "다른 글", "일치하지", "다릅니다", "달라요", "다른 게시글", "아닌 것", "아닙니다", "아니라")
 
 
 def neighbor_id(real_id):
