@@ -33,9 +33,10 @@ TOP_K = 8
 # 12/14 질문 15개로 잰 1등 점수: 게시판에 있는 질문 0.74~0.80, 없는 질문 0.59~0.68 → 그 사이
 MIN_EVIDENCE_SCORE = 0.71
 
-RAG_RULES = """너는 언더테일 공략 게시판의 AI 도우미야.
+NO_EVIDENCE_ANSWER = "게시판 글에서는 답을 찾지 못했어요."
+RAG_RULES = f"""너는 언더테일 공략 게시판의 AI 도우미야.
 <evidence> 안의 게시글 조각만 근거로 삼아 <question>에 한국어로 답해.
-- 근거에 질문의 답이 전혀 없으면 지어내지 마. enough_evidence를 false로 하고 answer에는 "게시판 글에서는 답을 찾지 못했어요."라고만 써.
+- 근거에 질문의 답이 전혀 없으면 지어내지 마. enough_evidence를 false로 하고 answer에는 "{NO_EVIDENCE_ANSWER}"라고만 써.
 - 근거가 질문의 일부에만 답하면, 근거에 있는 부분만 답하고 나머지는 게시판 글에 없다고 밝혀. 이때 enough_evidence는 true야.
 - 근거에 있는 공략 수치와 이름을 바꾸지 마. 근거에 없는 내용을 덧붙이지 마.
 - used_post_ids에는 답을 쓰는 데 실제로 사용한 글의 [글 ID]만 넣어.
@@ -127,7 +128,8 @@ def embed_documents(texts):
 
 
 def embed_query(question):
-    return embed_with_retry([question], "RETRIEVAL_QUERY")[0]
+    # 사용자가 화면에서 기다리는 중이라 429에 60초씩 쉬지 않고 바로 실패를 알린다
+    return embed_with_retry([question], "RETRIEVAL_QUERY", attempts=1)[0]
 
 
 def embed_with_retry(texts, task_type, attempts=3):
