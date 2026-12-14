@@ -273,7 +273,8 @@ def strip_post_tag(text):
 @tool(
     name="detect_duplicate",
     description="새 글의 제목과 본문이 이미 있는 글과 뜻이 겹치는지 임베딩 유사도로 찾는다. "
-                "비슷한 글 최대 3개를 점수 높은 순으로 돌려주고, likely_duplicate는 점수가 중복 기준을 넘었다는 뜻이다. "
+                "비슷한 글 최대 3개를 점수 높은 순으로 돌려준다. likely_duplicate는 같은 주제를 다룬 글이 이미 있다는 뜻이지, "
+                "내용이 똑같다는 뜻은 아니다. "
                 "이미 있는 글을 검사할 때는 exclude_post_id로 자기 자신을 뺀다.",
     input_schema={
         "type": "object",
