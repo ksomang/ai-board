@@ -218,12 +218,12 @@ def summarize_thread(post_id):
     comment_count = len(post.get("comments", []))
     saved = post.get("summary")
     if is_fresh_summary(saved, comment_count):
-        return {"post_id": post_id, "summary": saved["text"], "cached": True}
+        return {"post_id": post_id, "title": post["title"], "summary": saved["text"], "cached": True}
 
     response = call_llm(lambda: request_summary(post))
     text = response.text.strip()
     save_summary(post, text, comment_count)
-    return {"post_id": post_id, "summary": text, "cached": False}
+    return {"post_id": post_id, "title": post["title"], "summary": text, "cached": False}
 
 
 @tool(
