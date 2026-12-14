@@ -10,6 +10,7 @@ from pymongo import MongoClient
 
 from rag import NO_EVIDENCE_ANSWER, cited_sources, find_evidence, refresh_post_chunks_in_background, request_answer
 from summary import incomplete_reason, is_fresh_summary, request_summary, save_summary
+from agent import AgentError, run_agent
 from tools import call_tool
 
 load_dotenv()
@@ -29,6 +30,7 @@ KST = timezone(timedelta(hours=9))
 HELLO_PROMPT = "게시판에 처음 온 사용자에게 건넬 짧은 환영 인사를 한 문장으로 해줘."
 
 QUESTION_MAX_CHARS = 300
+AGENT_REQUEST_MAX_CHARS = 1000
 WRITE_PAGE_TOOLS = {"suggest_tags", "detect_duplicate"}
 
 # 프롬프트나 모델을 바꾸면 버전을 올린다. 버전이 다른 저장본은 낡은 것으로 보고 새로 만든다.
@@ -276,6 +278,23 @@ def run_write_page_tool(name):
         return jsonify({"error": "글쓰기 화면에서 쓸 수 없는 tool이에요."}), 404
     arguments = request.get_json(silent=True)
     return jsonify(call_tool(name, arguments if arguments is not None else {}))
+
+
+@app.post("/api/agent/run")
+def agent_run():
+    data = request.get_json(silent=True) or {}
+    agent_request = data.get("request")
+    agent_request = agent_request.strip() if isinstance(agent_request, str) else ""
+    if not agent_request:
+        return jsonify({"error": "요청을 적어 주세요."}), 400
+    if len(agent_request) > AGENT_REQUEST_MAX_CHARS:
+        return jsonify({"error": f"요청은 {AGENT_REQUEST_MAX_CHARS}자 안으로 적어 주세요."}), 400
+    try:
+        return jsonify(run_agent(agent_request))
+    except AgentError as e:
+        return jsonify({"error": str(e)}), 502
+    except Exception as e:
+        return jsonify({"error": f"Agent 실행 실패: {e}"}), 502
 
 
 def no_evidence_answer():
