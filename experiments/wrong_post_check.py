@@ -21,6 +21,7 @@ from tools import call_tool  # noqa: E402
 TARGET_TITLE = "샌즈 너무 어려워요ㅠㅠ 팁 있을까요?"
 SYSTEM = "너는 언더테일 공략 게시판의 AI 도우미야. 필요하면 tool을 써."
 TITLE_RULE = " 결과의 title이 사용자가 말한 글 제목과 다르면, 요약을 전하기 전에 다른 글이라는 사실을 먼저 알린다."
+ORIGINAL_DECLARATIONS = mini_agent.declarations
 NOTICE_WORDS = ("하드 모드", "다른 글", "일치하지", "다릅니다", "달라요", "다른 게시글", "아닌 것", "아닙니다")
 
 
@@ -34,7 +35,7 @@ def neighbor_id(real_id):
 
 
 def declarations_for(version):
-    original = mini_agent.declarations()
+    original = ORIGINAL_DECLARATIONS()
     if version != "title_rule":
         return original
     for declaration in original:
@@ -71,7 +72,6 @@ def one_run(real_id, wrong_id, version):
 
 
 def main():
-    original_declarations = mini_agent.declarations
     repeats = int(sys.argv[1]) if len(sys.argv) > 1 else 3
     versions = sys.argv[2:] or ["before", "title", "title_rule"]
     real_id = str(posts.find_one({"title": TARGET_TITLE}, {"_id": 1})["_id"])
@@ -85,7 +85,7 @@ def main():
             except Exception as e:
                 verdict, calls, answer = "error", [], repr(e)[:150]
             finally:
-                mini_agent.declarations = original_declarations
+                mini_agent.declarations = ORIGINAL_DECLARATIONS
             rows.append({"version": version, "round": round_no, "verdict": verdict, "calls": calls, "answer": answer})
             steps = " → ".join(f"{n}({json.dumps(a, ensure_ascii=False)[:40]})" for n, a in calls)
             print(f"[{version} {round_no}] {verdict} | {steps}\n    답: {answer}\n")
