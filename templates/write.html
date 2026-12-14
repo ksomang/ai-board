@@ -10,12 +10,86 @@
   <input id="author" placeholder="이름 (비우면 익명)">
   <textarea id="content" rows="10" placeholder="공략 내용 (루트, 패턴, 아이템, 팁…)" required></textarea>
   <input id="tags" placeholder="태그 (쉼표로 구분, 예: 보스, 평화 루트, 퍼즐)">
-  <button type="submit" class="btn">등록</button>
+  <div class="write-actions">
+    <button type="button" id="tags-btn" class="btn" data-tool="suggest_tags">* 태그 추천</button>
+    <button type="button" id="dup-btn" class="btn" data-tool="detect_duplicate">* 비슷한 글 확인</button>
+    <button type="submit" class="btn">등록</button>
+  </div>
 </form>
+
+<section id="tool-box" class="tool-box" hidden>
+  <div id="tool-body"></div>
+  <div id="tool-receipt" class="receipt"></div>
+</section>
 {% endblock %}
 
 {% block script %}
 <script>
+  document.getElementById("tags-btn").addEventListener("click", () => runTool("suggest_tags", showTags));
+  document.getElementById("dup-btn").addEventListener("click", () => runTool("detect_duplicate", showDuplicates));
+
+  function runTool(name, showResult) {
+    const button = document.querySelector(`[data-tool="${name}"]`);
+    const label = button.textContent;
+    const started = performance.now();
+    button.disabled = true;
+    button.textContent = "* 부르는 중…";
+    fetch(`/api/tools/${name}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: document.getElementById("title").value,
+        content: document.getElementById("content").value,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        const seconds = ((performance.now() - started) / 1000).toFixed(1);
+        if (data.ok) showResult(data.result);
+        else showToolBox(`<p class="tool-error">${escapeHtml(data.error ? data.error.message || data.error : "실패했어요.")}</p>`);
+        const outcome = data.ok ? "ok" : `실패 (${data.error && data.error.type})`;
+        document.getElementById("tool-receipt").textContent =
+          `tool 호출 · ${name} · ${outcome} · ${seconds}초 · tool_logs에 기록됨`;
+      })
+      .catch(() => showToolBox(`<p class="tool-error">서버에 연결하지 못했어요.</p>`))
+      .finally(() => {
+        button.disabled = false;
+        button.textContent = label;
+      });
+  }
+
+  function showToolBox(html) {
+    document.getElementById("tool-box").hidden = false;
+    document.getElementById("tool-body").innerHTML = html;
+    document.getElementById("tool-receipt").textContent = "";
+  }
+
+  function showTags(result) {
+    const chips = result.tags
+      .map((t) => `<button type="button" class="tag tag-pick" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}${result.new_tags.includes(t) ? " (새 태그)" : ""}</button>`)
+      .join(" ");
+    showToolBox(`<div class="meta">추천 태그 (누르면 태그 칸에 들어가요)</div><p>${chips || "추천할 태그가 없어요."}</p>`);
+    document.querySelectorAll(".tag-pick").forEach((chip) => chip.addEventListener("click", () => addTag(chip.dataset.tag)));
+  }
+
+  function addTag(tag) {
+    const input = document.getElementById("tags");
+    const tags = input.value.split(",").map((t) => t.trim()).filter(Boolean);
+    if (!tags.includes(tag)) tags.push(tag);
+    input.value = tags.join(", ");
+  }
+
+  function showDuplicates(result) {
+    const items = result.candidates
+      .map((c) => `<li><a href="/posts/${encodeURIComponent(c.post_id)}" target="_blank">${escapeHtml(c.title)}</a>
+        <span class="muted">점수 ${c.score}${c.likely_duplicate ? " · 같은 주제" : ""}</span></li>`)
+      .join("");
+    const headline = result.has_duplicate
+      ? "같은 주제의 글이 이미 있어요. 올리기 전에 읽어 보세요."
+      : "같은 주제의 글은 없어 보여요. (점수 0.82 이상이면 같은 주제로 봐요)";
+    showToolBox(`<p>${headline}</p><ol class="sources">${items}</ol>`);
+  }
+
   document.getElementById("write-form").addEventListener("submit", (e) => {
     e.preventDefault();
     fetch("/api/posts", {

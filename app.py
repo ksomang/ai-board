@@ -10,6 +10,7 @@ from pymongo import MongoClient
 
 from rag import NO_EVIDENCE_ANSWER, cited_sources, find_evidence, refresh_post_chunks_in_background, request_answer
 from summary import incomplete_reason, is_fresh_summary, request_summary, save_summary
+from tools import call_tool
 
 load_dotenv()
 
@@ -28,6 +29,7 @@ KST = timezone(timedelta(hours=9))
 HELLO_PROMPT = "게시판에 처음 온 사용자에게 건넬 짧은 환영 인사를 한 문장으로 해줘."
 
 QUESTION_MAX_CHARS = 300
+WRITE_PAGE_TOOLS = {"suggest_tags", "detect_duplicate"}
 
 # 프롬프트나 모델을 바꾸면 버전을 올린다. 버전이 다른 저장본은 낡은 것으로 보고 새로 만든다.
 # HELLO 1: 처음
@@ -265,6 +267,15 @@ def rag_ask():
         "sources": sources,
         **token_usage(response),
     })
+
+
+# 글쓰기 화면 버튼은 tool을 직접 부른다. 입력 검증·오류 모양·tool_logs 기록은 call_tool이 그대로 맡는다.
+@app.post("/api/tools/<name>")
+def run_write_page_tool(name):
+    if name not in WRITE_PAGE_TOOLS:
+        return jsonify({"error": "글쓰기 화면에서 쓸 수 없는 tool이에요."}), 404
+    arguments = request.get_json(silent=True)
+    return jsonify(call_tool(name, arguments if arguments is not None else {}))
 
 
 def no_evidence_answer():

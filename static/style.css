@@ -46,3 +46,10 @@ select { padding: 10px; background: #000; color: #fff; border: 3px solid #fff; f
 .answer-box.no-evidence { border-color: #888; }
 .sources { margin: 0 0 10px; padding-left: 18px; }
 .sources a { color: #ff9f1c; }
+.write-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.write-actions .btn { align-self: auto; }
+.tool-box { border: 3px solid #ffeb3b; padding: 12px 16px; margin-top: 18px; }
+.tool-box p { line-height: 1.7; margin: 0 0 10px; }
+.tag-pick { background: #000; font: inherit; font-size: 12px; cursor: pointer; margin-bottom: 4px; }
+.tag-pick:hover { background: #ffeb3b; color: #000; }
+.tool-error { color: #ff6b6b; }
