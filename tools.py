@@ -33,7 +33,8 @@ def call_tool(name, arguments):
 @tool(
     name="search_posts",
     description="검색어와 뜻이 가까운 게시글을 찾아 ID, 제목, 유사도 점수를 점수 높은 순으로 돌려준다. "
-                "relevant가 false인 글은 점수가 낮아 근거로 쓰기 어렵다. 자세한 내용은 get_post로 본다.",
+                "relevant는 점수가 기준을 넘었다는 뜻일 뿐 답이 들어 있다는 뜻은 아니니, 내용은 get_post로 확인한다. "
+                "검색은 조각 8개를 글 단위로 묶어서, 결과가 limit보다 적을 수 있다.",
     input_schema={
         "type": "object",
         "properties": {
