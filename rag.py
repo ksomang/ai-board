@@ -27,6 +27,8 @@ EMBED_DIMENSIONS = 3072
 CHUNK_MAX_CHARS = 250
 EMBED_BATCH_SIZE = 50
 TOP_K = 5
+# 12/14 질문 15개로 잰 1등 점수: 게시판에 있는 질문 0.74~0.80, 없는 질문 0.59~0.68 → 그 사이
+MIN_EVIDENCE_SCORE = 0.71
 
 # 자르는 규칙이나 모델을 바꾸면 버전을 올린다. 1: 줄 단위 250자, 앞 조각 마지막 줄 겹침, 제목 머리말
 CHUNK_VERSION = 1
@@ -143,6 +145,10 @@ def search(question, k=TOP_K):
     return group_by_post(scored[:k])
 
 
+def find_evidence(question, k=TOP_K):
+    return [post for post in search(question, k) if post["best_score"] >= MIN_EVIDENCE_SCORE]
+
+
 def dot(a, b):
     # 길이 1인 벡터끼리는 내적 = 코사인 유사도 (checked_vector가 길이 1을 보장)
     return sum(x * y for x, y in zip(a, b))
@@ -168,8 +174,12 @@ def group_by_post(top_chunks):
 
 def print_search(question):
     print(f"질문: {question}")
-    for rank, post in enumerate(search(question), start=1):
-        print(f"{rank}. [{post['best_score']:.4f}] {post['title']} ({post['post_id']})")
+    found = search(question)
+    evidence_ids = {post["post_id"] for post in found if post["best_score"] >= MIN_EVIDENCE_SCORE}
+    print("→ 근거 있음" if evidence_ids else f"→ 근거 부족 (1등 점수가 {MIN_EVIDENCE_SCORE} 미만)")
+    for rank, post in enumerate(found, start=1):
+        mark = "근거" if post["post_id"] in evidence_ids else "탈락"
+        print(f"{rank}. [{post['best_score']:.4f}] ({mark}) {post['title']} ({post['post_id']})")
         for c in post["chunks"]:
             body_preview = " ".join(c["text"].splitlines()[3:])[:40]  # 앞 3줄은 머리말
             print(f"     - {c['score']:.4f} 조각#{c['chunk_index']}({c['kind']}) {body_preview}")
