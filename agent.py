@@ -5,12 +5,14 @@
 """
 import json
 import os
+import time
 from typing import Literal
 
 from google.genai import types
+from google.genai.errors import ServerError
 from pydantic import BaseModel
 
-from rag import MIN_EVIDENCE_SCORE, client
+from rag import client
 from summary import incomplete_reason
 from tools import call_tool, list_tools
 
@@ -122,7 +124,19 @@ def agent_config(spec):
 
 
 def ask_gemini(contents, config, mode):
-    response = client.models.generate_content(
+    try:
+        response = request_gemini(contents, config, mode)
+    except ServerError:  # 503 '사용자가 많음'은 잠깐 뒤 한 번만 다시 시도
+        time.sleep(3)
+        response = request_gemini(contents, config, mode)
+    problem = incomplete_reason(response)
+    if problem and not response.function_calls:
+        raise AgentError(f"Gemini 답을 끝까지 받지 못했어요 ({problem}).")
+    return response
+
+
+def request_gemini(contents, config, mode):
+    return client.models.generate_content(
         model=os.getenv("GEMINI_MODEL"),
         contents=contents,
         config=types.GenerateContentConfig(
@@ -132,10 +146,6 @@ def ask_gemini(contents, config, mode):
             tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode=mode)),
         ),
     )
-    problem = incomplete_reason(response)
-    if problem and not response.function_calls:
-        raise AgentError(f"Gemini 답을 끝까지 받지 못했어요 ({problem}).")
-    return response
 
 
 class AgentError(Exception):
@@ -180,7 +190,7 @@ def finish(run, answer, loops, stopped_by_limit):
         "stopped_by_limit": stopped_by_limit,
         "tools_used": list(dict.fromkeys(s["tool"] for s in run["steps"])),
         "failures": failures,
-        "sources": collect_sources(run["steps"]),
+        "sources": collect_sources(run["steps"], answer),
     })
     return run
 
@@ -197,8 +207,8 @@ def finish_unknown(run):
     return finished
 
 
-def collect_sources(steps):
-    """근거 글: Gemini가 읽은 글(get_post, summarize_thread)과 중복 후보. 읽은 글이 없으면 기준을 넘은 검색 결과."""
+def collect_sources(steps, answer):
+    """근거 글: Gemini가 읽은 글(get_post, summarize_thread)과 중복 후보. 읽은 글이 없으면 검색 결과 중 답에 ID나 제목이 나온 글."""
     read, searched = {}, {}
     for s in steps:
         if not s["ok"]:
@@ -211,9 +221,9 @@ def collect_sources(steps):
                 read[c["post_id"]] = c["title"]
         elif s["tool"] == "search_posts":
             for r in result["results"]:
-                if r["score"] >= MIN_EVIDENCE_SCORE:
+                if r["post_id"] in answer or r["title"] in answer:
                     searched.setdefault(r["post_id"], r["title"])
-    chosen = read or dict(list(searched.items())[:3])
+    chosen = read or searched
     return [{"post_id": post_id, "title": title} for post_id, title in chosen.items()]
 
 
