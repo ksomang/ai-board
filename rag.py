@@ -29,7 +29,7 @@ EMBED_MODEL = "gemini-embedding-001"
 EMBED_DIMENSIONS = 3072
 CHUNK_MAX_CHARS = 250
 EMBED_BATCH_SIZE = 50
-TOP_K = 5
+TOP_K = 8
 # 12/14 질문 15개로 잰 1등 점수: 게시판에 있는 질문 0.74~0.80, 없는 질문 0.59~0.68 → 그 사이
 MIN_EVIDENCE_SCORE = 0.71
 
