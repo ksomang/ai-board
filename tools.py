@@ -133,7 +133,9 @@ def value_problems(key, rule, value):
     name="search_posts",
     description="검색어와 뜻이 가까운 게시글을 찾아 ID, 제목, 유사도 점수를 점수 높은 순으로 돌려준다. "
                 "relevant는 점수가 기준을 넘었다는 뜻일 뿐 답이 들어 있다는 뜻은 아니니, 내용은 get_post로 확인한다. "
-                "검색은 조각 8개를 글 단위로 묶어서, 결과가 limit보다 적을 수 있다.",
+                "검색은 조각 8개를 글 단위로 묶어서, 결과가 limit보다 적을 수 있다. "
+                "사용자가 궁금한 내용이 담긴 글을 찾을 때 쓴다. "
+                "사용자가 새로 쓸 글이 기존 글과 겹치는지 확인할 때는 detect_duplicate를 쓴다.",
     input_schema={
         "type": "object",
         "properties": {
@@ -170,8 +172,9 @@ def best_chunk_body(post):
 
 @tool(
     name="get_post",
-    description="게시글 ID로 글 하나의 제목, 본문, 작성자, 카테고리, 태그, 작성일, 댓글을 가져온다. "
-                "검색 결과에서 고른 글의 자세한 내용을 볼 때 쓴다.",
+    description="게시글 ID로 글 하나의 제목, 본문, 작성자, 카테고리, 태그, 작성일, 댓글을 원문 그대로 가져온다. "
+                "글에 적힌 수치, 이름, 댓글 문장처럼 정확한 내용을 확인할 때 쓴다. "
+                "글이 어떤 내용인지 짧게 알고 싶을 때는 summarize_thread를 쓴다.",
     input_schema={
         "type": "object",
         "properties": {
@@ -198,6 +201,8 @@ def get_post(post_id):
 @tool(
     name="summarize_thread",
     description="게시글 ID로 글과 댓글을 3줄 + 댓글 반응 1줄로 요약한다. "
+                "사용자가 글의 핵심이나 댓글 분위기를 짧게 알고 싶을 때 쓴다. "
+                "요약은 수치와 세부 내용을 뺄 수 있으니, 정확한 내용을 확인할 때는 get_post를 쓴다. "
                 "같은 글에 댓글이 늘지 않았으면 저장된 요약을 다시 쓴다(cached true, AI 호출 없음).",
     input_schema={
         "type": "object",
@@ -224,7 +229,8 @@ def summarize_thread(post_id):
 @tool(
     name="suggest_tags",
     description="새 글의 제목과 본문을 보고 태그 3~5개를 추천한다. 게시판에 이미 있는 태그를 먼저 고른다. "
-                "글을 저장하지는 않는다.",
+                "글에 붙일 태그, 키워드, 분류를 정할 때 쓴다. 글을 저장하지는 않는다. "
+                "비슷한 글이 이미 있는지 확인할 때는 detect_duplicate를 쓴다.",
     input_schema={
         "type": "object",
         "properties": {
@@ -275,7 +281,9 @@ def strip_post_tag(text):
     description="새 글의 제목과 본문이 이미 있는 글과 뜻이 겹치는지 임베딩 유사도로 찾는다. "
                 "비슷한 글 최대 3개를 점수 높은 순으로 돌려준다. likely_duplicate는 같은 주제를 다룬 글이 이미 있다는 뜻이지, "
                 "내용이 똑같다는 뜻은 아니다. "
-                "이미 있는 글을 검사할 때는 exclude_post_id로 자기 자신을 뺀다.",
+                "이미 있는 글을 검사할 때는 exclude_post_id로 자기 자신을 뺀다. "
+                "사용자가 새 글을 올리기 전에 같은 주제의 글이 이미 있는지 확인할 때 쓴다. "
+                "태그를 정할 때는 suggest_tags를, 궁금한 내용이 담긴 글을 찾을 때는 search_posts를 쓴다.",
     input_schema={
         "type": "object",
         "properties": {
