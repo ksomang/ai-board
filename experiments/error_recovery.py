@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from mini_agent import run  # noqa: E402
+from bson import ObjectId  # noqa: E402
 from rag import posts  # noqa: E402
 from tools import call_tool  # noqa: E402
 
@@ -26,9 +27,17 @@ RAW_ERRORS = {
 
 
 def scenarios(real_id):
-    broken_shape = real_id[:-1] + "z"                          # 모양부터 틀림 → invalid_input
-    missing = real_id[:-1] + ("0" if real_id[-1] != "0" else "1")  # 모양은 맞는데 없는 글 → not_found
-    return {"invalid_input": broken_shape, "not_found": missing}
+    broken_shape = real_id[:-1] + "z"  # 모양부터 틀림 → invalid_input
+    return {"invalid_input": broken_shape, "not_found": missing_id_near(real_id)}
+
+
+def missing_id_near(real_id):
+    # 처음엔 마지막 글자만 바꿨는데, ObjectId는 만든 순서대로 붙어서 옆 글의 진짜 ID가 됐다. DB에 없는지 꼭 확인한다
+    for digit in "fedcba9876543210":
+        candidate = real_id[:-6] + digit * 6
+        if candidate != real_id and posts.count_documents({"_id": ObjectId(candidate)}) == 0:
+            return candidate
+    raise RuntimeError("없는 ID를 못 만들었어요")
 
 
 def shaped_failure(response, style, bad_id):
@@ -60,9 +69,12 @@ def one_run(real_id, bad_id, style):
 
 def main():
     repeats = int(sys.argv[1]) if len(sys.argv) > 1 else 3
+    chosen_kinds = sys.argv[2:] or ["invalid_input", "not_found"]
     real_id = str(posts.find_one({"title": TARGET_TITLE}, {"_id": 1})["_id"])
     rows = []
     for kind, bad_id in scenarios(real_id).items():
+        if kind not in chosen_kinds:
+            continue
         for style in ("ours", "raw", "bare"):
             for round_no in range(1, repeats + 1):
                 try:
@@ -70,17 +82,20 @@ def main():
                 except Exception as e:
                     verdict, calls, answer = "error", [], repr(e)[:150]
                 rows.append({"kind": kind, "style": style, "round": round_no, "verdict": verdict,
-                             "calls": calls, "answer": answer})
+                             "calls": calls, "call_count": len(calls), "answer": answer})
                 steps = " → ".join(f"{n}({json.dumps(a, ensure_ascii=False)[:40]})" for n, a in calls)
                 print(f"{kind:<13} {style:<5} {verdict:<9} {steps} | {(answer or '')[:60]}")
 
-    print("\n요약 (회복/반복/포기/기타)")
-    for kind in ("invalid_input", "not_found"):
+    print("\n요약 (회복/반복/포기/기타, 평균 tool 호출 수)")
+    for kind in chosen_kinds:
         for style in ("ours", "raw", "bare"):
-            mine = [r["verdict"] for r in rows if r["kind"] == kind and r["style"] == style]
-            print(f"  {kind:<13} {style:<5} " + " ".join(f"{v}:{mine.count(v)}" for v in ("recovered", "repeated", "gave_up", "other", "error")))
+            mine = [r for r in rows if r["kind"] == kind and r["style"] == style]
+            verdicts = [r["verdict"] for r in mine]
+            average_calls = sum(r["call_count"] for r in mine) / max(len(mine), 1)
+            print(f"  {kind:<13} {style:<5} " + " ".join(f"{v}:{verdicts.count(v)}" for v in ("recovered", "repeated", "gave_up", "other", "error"))
+                  + f"  평균 호출 {average_calls:.1f}")
 
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "error_recovery_result.json")
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"error_recovery_{'_'.join(chosen_kinds)}_result.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False, indent=2)
 
