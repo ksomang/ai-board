@@ -10,7 +10,7 @@ from google import genai
 from google.genai import types
 from pymongo import MongoClient
 
-from rag import NO_EVIDENCE_ANSWER, cited_sources, find_evidence, request_answer
+from rag import NO_EVIDENCE_ANSWER, cited_sources, find_evidence, refresh_post_chunks_in_background, request_answer
 
 load_dotenv()
 
@@ -96,6 +96,7 @@ def create_post():
         "created_at": datetime.now(timezone.utc),
     }
     post["_id"] = posts.insert_one(post).inserted_id
+    refresh_post_chunks_in_background(post["_id"])
     return jsonify(to_json(post)), 201
 
 
@@ -120,6 +121,7 @@ def add_comment(post_id):
 
     comment = {"author": author, "content": content, "created_at": datetime.now(timezone.utc)}
     posts.update_one({"_id": ObjectId(post_id)}, {"$push": {"comments": comment}})
+    refresh_post_chunks_in_background(ObjectId(post_id))
     return jsonify(to_json(find_post(post_id))), 201
 
 

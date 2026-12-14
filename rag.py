@@ -7,6 +7,7 @@
 import math
 import os
 import re
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -69,6 +70,37 @@ def rebuild_all_chunks():
     chunks.insert_many(records)
     chunks.create_index([("post_id", ASCENDING)])
     print(f"chunks 컬렉션에 {chunks.count_documents({})}개 저장 완료")
+
+
+def refresh_post_chunks_in_background(post_id):
+    # 임베딩은 429면 60초씩 기다릴 수 있어서, 글·댓글 저장 응답을 붙잡지 않게 따로 돌린다
+    threading.Thread(target=refresh_post_chunks_safely, args=(post_id,), daemon=True).start()
+
+
+def refresh_post_chunks_safely(post_id):
+    try:
+        refresh_post_chunks(post_id)
+    except Exception as e:
+        print(f"[임베딩 갱신 실패] 글 {post_id}: {e} (python rag.py로 전체를 다시 만들 수 있음)")
+
+
+_refresh_lock = threading.Lock()
+
+
+def refresh_post_chunks(post_id):
+    # 댓글이 연달아 달려도 지우기·넣기가 섞여 조각이 중복되지 않게 한 번에 하나씩
+    with _refresh_lock:
+        post = posts.find_one({"_id": post_id})
+        if post is None:
+            return
+        records = chunk_records(post)
+        vectors = embed_documents([r["text"] for r in records])
+        for record, vector in zip(records, vectors):
+            record["embedding"] = vector
+        chunks.delete_many({"post_id": post_id})
+        if records:
+            chunks.insert_many(records)
+        print(f"[임베딩 갱신] {post['title']}: 조각 {len(records)}개")
 
 
 def chunk_records(post):
