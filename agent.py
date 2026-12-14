@@ -202,8 +202,12 @@ def finish(run, answer, loops, stopped_by_limit):
         {"tool": s["tool"], "type": s["error"]["type"], "message": s["error"]["message"]}
         for s in run["steps"] if not s["ok"]
     ]
+    answer = answer or "답을 만들지 못했어요."
+    missing = [f for f in failures if f["tool"] not in answer]
+    if missing:  # Gemini가 실패를 빠뜨려도 답에는 반드시 남긴다
+        answer += "\n\n실패한 tool: " + "; ".join(f"{f['tool']} ({f['message']})" for f in missing)
     run.update({
-        "answer": answer or "답을 만들지 못했어요.",
+        "answer": answer,
         "loops": loops,
         "stopped_by_limit": stopped_by_limit,
         "tools_used": list(dict.fromkeys(s["tool"] for s in run["steps"])),
