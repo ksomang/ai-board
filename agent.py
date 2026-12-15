@@ -77,7 +77,7 @@ class Classification(BaseModel):
 
 
 def classify(request):
-    response = client.models.generate_content(
+    response = with_retry(lambda: client.models.generate_content(
         model=os.getenv("GEMINI_MODEL"),
         contents=f"<request>{request}</request>",
         config=types.GenerateContentConfig(
@@ -86,7 +86,7 @@ def classify(request):
             response_mime_type="application/json",
             response_schema=Classification,
         ),
-    )
+    ))
     # 분류를 못 읽으면 엉뚱한 tool을 주느니 '분류할 수 없음'으로 보낸다
     if incomplete_reason(response) or response.parsed is None:
         return UNKNOWN, "분류 결과를 읽지 못했어요."
@@ -113,10 +113,19 @@ def run_agent(request, max_steps=MAX_STEPS, request_type=None):
         return process(run, max_steps)
     except Exception as error:
         run["error"] = repr(error)
-        raise AgentError(f"Agent 실행이 중간에 실패했어요: {error}") from error
+        raise AgentError(user_message(error)) from error
     finally:  # 성공해도 실패해도, 어디까지 갔는지 실행 단위로 남긴다
         run["duration_ms"] = round((time.perf_counter() - started) * 1000)
         save_run(run, started_at)
+
+
+def user_message(error):
+    code = getattr(error, "code", None)
+    if code == 503:
+        return "Gemini 서버가 붐벼서 끝내지 못했어요(503). 1분쯤 뒤 다시 시도해 주세요."
+    if code == 429:
+        return "Gemini 무료 사용 한도에 걸렸어요(429). 1분쯤 뒤 다시 시도해 주세요."
+    return f"Agent 실행이 중간에 실패했어요: {error}"
 
 
 def process(run, max_steps):
@@ -174,15 +183,21 @@ def agent_config(spec):
 
 
 def ask_gemini(contents, config, mode):
-    try:
-        response = request_gemini(contents, config, mode)
-    except ServerError:  # 503 '사용자가 많음'은 잠깐 뒤 한 번만 다시 시도
-        time.sleep(3)
-        response = request_gemini(contents, config, mode)
+    response = with_retry(lambda: request_gemini(contents, config, mode))
     problem = incomplete_reason(response)
     if problem and not response.function_calls:
         raise AgentError(f"Gemini 답을 끝까지 받지 못했어요 ({problem}).")
     return response
+
+
+def with_retry(call, waits=(3, 8)):
+    """503 '사용자가 많음'은 잠깐 기다리면 풀리는 일이 많아 두 번까지 다시 시도한다 (12/15 오후 503이 자주 남)."""
+    for wait in waits:
+        try:
+            return call()
+        except ServerError:
+            time.sleep(wait)
+    return call()
 
 
 def request_gemini(contents, config, mode):
@@ -300,7 +315,7 @@ def review_report(run):
     # Agent의 글 답은 넣지 않는다: 넣으면 보고서가 그 답의 판단("중복 가능성은 낮으며")을 그대로 따라 썼다 (12/15 실험)
     prompt = (f"<draft>{run['request']}</draft>\n"
               f"<tool_results>{json.dumps(results, ensure_ascii=False)}</tool_results>")
-    response = client.models.generate_content(
+    response = with_retry(lambda: client.models.generate_content(
         model=os.getenv("GEMINI_MODEL"),
         contents=prompt,
         config=types.GenerateContentConfig(
@@ -309,7 +324,7 @@ def review_report(run):
             response_mime_type="application/json",
             response_schema=ReviewReport,
         ),
-    )
+    ))
     if incomplete_reason(response) or response.parsed is None:
         return {"error": "점검 보고서를 정해진 모양으로 만들지 못했어요."}
     return checked_report(response.parsed, run["steps"])
