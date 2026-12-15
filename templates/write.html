@@ -11,11 +11,19 @@
   <textarea id="content" rows="10" placeholder="공략 내용 (루트, 패턴, 아이템, 팁…)" required></textarea>
   <input id="tags" placeholder="태그 (쉼표로 구분, 예: 보스, 평화 루트, 퍼즐)">
   <div class="write-actions">
+    <button type="button" id="review-btn" class="btn btn-main">* AI로 점검</button>
     <button type="button" id="tags-btn" class="btn" data-tool="suggest_tags">* 태그 추천</button>
     <button type="button" id="dup-btn" class="btn" data-tool="detect_duplicate">* 비슷한 글 확인</button>
     <button type="submit" class="btn">등록</button>
   </div>
 </form>
+
+<section id="review-box" class="tool-box" hidden>
+  <div id="review-body"></div>
+  <div class="meta">실행 과정</div>
+  <ol id="review-steps" class="agent-steps"></ol>
+  <div id="review-receipt" class="receipt"></div>
+</section>
 
 <section id="tool-box" class="tool-box" hidden>
   <div id="tool-body"></div>
@@ -25,7 +33,73 @@
 
 {% block script %}
 <script>
+  document.getElementById("review-btn").addEventListener("click", runReview);
   document.getElementById("tags-btn").addEventListener("click", () => runTool("suggest_tags", showTags));
+
+  // 점검 한 번에 Gemini를 6번쯤 불러서, 끝날 때까지 버튼을 잠가 연달아 누르지 못하게 한다 (분당 15회 한도)
+  function runReview() {
+    const button = document.getElementById("review-btn");
+    const started = performance.now();
+    button.disabled = true;
+    button.textContent = "* 점검하는 중… (20초쯤)";
+    fetch("/api/agent/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: document.getElementById("title").value,
+        content: document.getElementById("content").value,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => showReview(data, ((performance.now() - started) / 1000).toFixed(1)))
+      .catch(() => showReview({ error: "서버에 연결하지 못했어요." }, ""))
+      .finally(() => {
+        button.disabled = false;
+        button.textContent = "* AI로 점검";
+      });
+  }
+
+  function showReview(data, seconds) {
+    document.getElementById("review-box").hidden = false;
+    const body = document.getElementById("review-body");
+    const steps = document.getElementById("review-steps");
+    const receipt = document.getElementById("review-receipt");
+    if (data.error || !data.report || data.report.error) {
+      body.innerHTML = `<p class="tool-error">${escapeHtml(data.error || (data.report && data.report.error) || "점검 결과를 만들지 못했어요.")}</p>`;
+      steps.innerHTML = "";
+      receipt.textContent = data.run_id ? `실행 로그 저장됨 (${data.run_id})` : "잠시 후 다시 점검해 주세요.";
+      return;
+    }
+    const r = data.report;
+    const related = r.related_posts
+      .map((p) => `<li><a href="/posts/${encodeURIComponent(p.post_id)}" target="_blank">${escapeHtml(p.title)}</a> <span class="muted">${escapeHtml(p.why)}</span></li>`)
+      .join("") || "<li class='muted'>관련 글이 없어요.</li>";
+    const target = r.target_post
+      ? `<p><a class="btn" href="/posts/${encodeURIComponent(r.target_post.post_id)}" target="_blank">* 「${escapeHtml(r.target_post.title)}」에 댓글 달러 가기</a></p>` : "";
+    const titles = r.improved_titles
+      .map((t) => `<button type="button" class="tag tag-pick title-pick" data-title="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join(" ");
+    const tags = r.tags
+      .map((t) => `<button type="button" class="tag tag-pick" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join(" ");
+    const failures = data.failures.length
+      ? `<div class="meta">실패한 tool</div><ul class="failures">${data.failures.map((f) => `<li>${escapeHtml(f.tool)}: ${escapeHtml(f.message)}</li>`).join("")}</ul>` : "";
+
+    body.innerHTML = `
+      <p><span class="risk risk-${escapeHtml(r.duplicate_risk)}">중복 가능성 ${escapeHtml(r.duplicate_risk)}</span> ${escapeHtml(r.duplicate_reason)}</p>
+      <div class="meta">관련 글</div><ol class="sources">${related}</ol>
+      <div class="meta">제안</div><p><b>${escapeHtml(r.recommendation)}</b> · ${escapeHtml(r.recommendation_reason)}</p>${target}
+      <div class="meta">개선 제목 (누르면 제목 칸에 들어가요)</div><p>${titles}</p>
+      <div class="meta">추천 태그 (누르면 태그 칸에 들어가요)</div><p>${tags}</p>
+      ${failures}`;
+    body.querySelectorAll(".title-pick").forEach((b) => b.addEventListener("click", () => (document.getElementById("title").value = b.dataset.title)));
+    body.querySelectorAll("[data-tag]").forEach((b) => b.addEventListener("click", () => addTag(b.dataset.tag)));
+
+    steps.innerHTML = data.steps
+      .map((s) => `<li><span class="tool-name">${escapeHtml(s.tool)}</span> ${escapeHtml(JSON.stringify(s.arguments))}
+        <div class="${s.ok ? "muted" : "tool-error"}">${escapeHtml(s.ok ? s.result_summary : `실패 ${s.error.type}: ${s.error.message}`)}</div></li>`)
+      .join("");
+    receipt.textContent = `사용한 tool: ${data.tools_used.join(", ")} · 반복 ${data.loops}번 · ${seconds}초 · 실행 로그 저장됨 (${data.run_id || "저장 실패"})`;
+  }
+
   document.getElementById("dup-btn").addEventListener("click", () => runTool("detect_duplicate", showDuplicates));
 
   function runTool(name, showResult) {

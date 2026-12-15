@@ -57,3 +57,9 @@ select { padding: 10px; background: #000; color: #fff; border: 3px solid #fff; f
 .agent-steps li { margin-bottom: 6px; word-break: break-all; }
 .tool-name { color: #ff9f1c; }
 .failures { margin: 0 0 10px; padding-left: 18px; color: #ff6b6b; font-size: 14px; }
+.btn-main { color: #ffeb3b; border-color: #ffeb3b; }
+.risk { display: inline-block; padding: 1px 8px; margin-right: 6px; border: 2px solid #fff; }
+.risk-높음 { color: #ff6b6b; border-color: #ff6b6b; }
+.risk-중간 { color: #ff9f1c; border-color: #ff9f1c; }
+.risk-낮음 { color: #7CFC00; border-color: #7CFC00; }
+.title-pick { color: #fff; border-color: #fff; }

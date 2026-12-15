@@ -10,7 +10,7 @@ from pymongo import MongoClient
 
 from rag import NO_EVIDENCE_ANSWER, cited_sources, find_evidence, refresh_post_chunks_in_background, request_answer
 from summary import incomplete_reason, is_fresh_summary, request_summary, save_summary
-from agent import AgentError, run_agent, summarized_step
+from agent import AgentError, review_draft, run_agent, summarized_step
 from tools import call_tool
 
 load_dotenv()
@@ -301,6 +301,22 @@ def agent_run():
         return jsonify({"error": str(e)}), 502
     except Exception as e:
         return jsonify({"error": f"Agent 실행 실패: {e}"}), 502
+
+
+@app.post("/api/agent/review")
+def agent_review():
+    data = request.get_json(silent=True) or {}
+    title = data.get("title") if isinstance(data.get("title"), str) else ""
+    content = data.get("content") if isinstance(data.get("content"), str) else ""
+    if not content.strip():
+        return jsonify({"error": "점검할 본문을 적어 주세요."}), 400
+    if len(title) > 100 or len(content) > AGENT_REQUEST_MAX_CHARS:
+        return jsonify({"error": f"제목은 100자, 본문은 {AGENT_REQUEST_MAX_CHARS}자 안으로 적어 주세요."}), 400
+    try:
+        run = review_draft(title, content)
+    except AgentError as e:
+        return jsonify({"error": str(e)}), 502
+    return jsonify({**run, "steps": [summarized_step(s) for s in run["steps"]]})
 
 
 def no_evidence_answer():
