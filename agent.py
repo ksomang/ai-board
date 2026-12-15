@@ -262,9 +262,13 @@ def finish_unknown(run):
 
 
 REVIEW_RULES = """너는 언더테일 공략 게시판의 새 글 점검 보고서를 쓰는 도우미야.
-<draft>는 사용자가 올리려는 글 초안, <tool_results>는 Agent가 tool로 확인한 결과, <agent_answer>는 Agent의 정리야.
+<draft>는 사용자가 올리려는 글 초안, <tool_results>는 Agent가 tool로 확인한 결과야.
 tool 결과에 있는 내용만 근거로 칸을 채워.
-- duplicate_risk: 같은 주제 글(likely_duplicate true)이 있고 그 글 내용이 초안의 질문에 이미 답하면 "높음", 같은 주제지만 초안이 다른 점을 다루면 "중간", 같은 주제 글이 없으면 "낮음".
+- duplicate_risk는 detect_duplicate의 점수나 likely_duplicate가 아니라, get_post로 읽은 글의 내용으로 정해.
+  높음: 읽은 글 하나가 초안의 핵심 질문에 이미 직접 답한다.
+  중간: 같은 주제 글은 있지만 초안의 핵심 질문에는 답하지 않는다(일부만 다루거나 다른 부분을 다룬다).
+  낮음: 같은 주제 글이 없다.
+  점수는 비슷한 글 후보를 고르는 데만 참고해.
 - duplicate_reason: 그렇게 판단한 이유 한두 문장.
 - related_posts: tool 결과에 나온 글 중 초안과 관련 있는 글 최대 3개. post_id는 tool 결과에 나온 ID 그대로, why는 한 문장.
 - recommendation: 기존 글이 이미 같은 질문을 다루면 "기존 글에 댓글 달기"와 그 글 ID(target_post_id), 아니면 "새 글로 올리기"(target_post_id는 빈 문자열).
@@ -293,9 +297,9 @@ def review_report(run):
     """Agent가 모은 tool 결과로, 화면 칸에 맞춘 점검 보고서(JSON)를 한 번 더 만들게 한다."""
     results = [{"tool": s["tool"], "arguments": s["arguments"], "result": trimmed(s["result"])}
                for s in run["steps"] if s["ok"]]
+    # Agent의 글 답은 넣지 않는다: 넣으면 보고서가 그 답의 판단("중복 가능성은 낮으며")을 그대로 따라 썼다 (12/15 실험)
     prompt = (f"<draft>{run['request']}</draft>\n"
-              f"<tool_results>{json.dumps(results, ensure_ascii=False)}</tool_results>\n"
-              f"<agent_answer>{run['answer']}</agent_answer>")
+              f"<tool_results>{json.dumps(results, ensure_ascii=False)}</tool_results>")
     response = client.models.generate_content(
         model=os.getenv("GEMINI_MODEL"),
         contents=prompt,

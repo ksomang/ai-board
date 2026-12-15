@@ -6,6 +6,7 @@ B. 보고서 합치기: Agent 마지막 답을 글 대신 보고서 JSON으로 �
 실행: python experiments/review_improve.py agents   → 지금 방식으로 초안 8개 Agent 실행, 결과를 experiments/out/review_runs.json에 저장
       python experiments/review_improve.py reports  → 저장한 결과로 A 실험
       python experiments/review_improve.py merged   → B 실험 (합친 방식으로 초안 8개)
+주의: 옛 기준은 d8cf095 시점 agent.REVIEW_RULES를 기준으로 만든다. 그 뒤 agent.py에 새 기준이 들어가서, 지금 돌리면 옛/새가 같아진다.
 """
 import json
 import os
