@@ -103,6 +103,18 @@ def run_reports(repeat=3):
     print(f"\n정답과 같은 판정: 옛 기준 {score['옛 기준']}/{total}, 새 기준 {score['새 기준']}/{total}")
 
 
+def run_reports_without_answer(repeat=3):
+    """새 기준 + Agent 답을 보고서 재료에서 뺀다: 보고서가 Agent 답의 '중복 가능성은 낮으며'를 따라 쓰는지 확인."""
+    saved = json.load(open(OUT, encoding="utf-8"))
+    agent.REVIEW_RULES = NEW_RULES.replace(", <agent_answer>는 Agent의 정리야", "")
+    hits = 0
+    for item in saved:
+        risks = [agent.review_report({**item, "answer": "(주지 않음)"}).get("duplicate_risk", "실패") for _ in range(repeat)]
+        hits += sum(r == item["expected"] for r in risks)
+        print(f"[정답 {item['expected']}] {item['title'] or '(제목 없음)'} | 새 기준, Agent 답 뺌: {risks}")
+    print(f"\n정답과 같은 판정: {hits}/{len(saved) * repeat}")
+
+
 def run_merged():
     spec = BUTTON_TYPES[POST_REVIEW]
     for expected, title, content in DRAFTS:
@@ -121,11 +133,12 @@ def run_merged():
                 mode = "ANY" if step == 1 else ("NONE" if step > agent.MAX_STEPS else "AUTO")
                 if step > agent.MAX_STEPS:
                     contents.append(types.Content(role="user", parts=[types.Part(text=WRAP_UP)]))
+                # 첫 단계(ANY, tool 강제)는 JSON 응답 형식과 함께 쓸 수 없다는 400을 받아서, 둘째 단계부터만 JSON을 건다
+                json_format = {} if mode == "ANY" else {"response_mime_type": "application/json", "response_schema": ReviewReport}
                 response = agent.client.models.generate_content(
                     model=os.getenv("GEMINI_MODEL"), contents=contents,
                     config=types.GenerateContentConfig(
-                        **config, max_output_tokens=1500,
-                        response_mime_type="application/json", response_schema=ReviewReport,
+                        **config, max_output_tokens=1500, **json_format,
                         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
                         tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode=mode)),
                     ),
@@ -152,4 +165,5 @@ def run_merged():
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"agents": run_agents, "reports": run_reports, "merged": run_merged}.get(command, lambda: print(__doc__))()
+    {"agents": run_agents, "reports": run_reports, "reports_noanswer": run_reports_without_answer,
+     "merged": run_merged}.get(command, lambda: print(__doc__))()
