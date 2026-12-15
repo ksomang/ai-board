@@ -111,7 +111,8 @@ def run_merged():
         draft = f"[제목] {title.strip() or '(아직 없음)'}\n[본문]\n{content.strip()}"
         run = {"request": draft, "request_type": POST_REVIEW, "steps": []}
         config = agent_config(spec)
-        config["system_instruction"] = (config["system_instruction"] + "\n" + NEW_RULES
+        config["system_instruction"] = (config["system_instruction"] + "\n최종 보고서 칸 채우는 법:\n"
+                                        + "\n".join(l for l in NEW_RULES.splitlines() if l.startswith(("-", "  ")))
                                         + "\n- tool로 확인을 마치면 최종 답은 글이 아니라 정해진 JSON 보고서로만 써.")
         contents = [types.Content(role="user", parts=[types.Part(text=f"<request>{draft}</request>")])]
         seen, report, text, error = set(), None, "", None
