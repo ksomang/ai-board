@@ -174,7 +174,28 @@ def complete(run, answer, loops, stopped_by_limit):
         # 점검의 근거 글은 get_post로 실제로 읽은 글만. 이름만 본 중복 후보는 보고서의 관련 글 목록에만 남긴다
         run["sources"] = [{"post_id": s["result"]["post_id"], "title": s["result"]["title"]}
                           for s in run["steps"] if s["ok"] and s["tool"] == "get_post"]
+        run["warnings"] = review_warnings(run)
     return run
+
+
+def review_warnings(run):
+    """Gemini 판단이 틀렸을 수 있는 경우를 코드로 찾는다. Gemini를 더 부르지 않고, 이미 있는 점수·읽은 글·판정만 비교한다."""
+    risk = (run.get("report") or {}).get("duplicate_risk")
+    if not risk:
+        return []
+    read_ids = {s["post_id"] for s in run["sources"]}
+    top = next((s["result"]["candidates"][0] for s in run["steps"]
+                if s["ok"] and s["tool"] == "detect_duplicate" and s["result"]["candidates"]), None)
+    warnings = []
+    if not read_ids:
+        warnings.append("Gemini가 비슷한 글을 직접 읽지 않고 판정했어요.")
+    if top and top["post_id"] not in read_ids and read_ids:
+        warnings.append(f"점수가 가장 높은 글 「{top['title']}」({top['score']})은 읽지 않고 다른 글로 판정했어요.")
+    if top and not top["likely_duplicate"] and risk == "높음":
+        warnings.append(f"점수({top['score']})로는 같은 주제 글이 없다고 나왔는데, 보고서는 중복 가능성을 높음으로 봤어요.")
+    if top and top["likely_duplicate"] and risk == "낮음":
+        warnings.append(f"점수({top['score']})로는 같은 주제 글이 있다고 나왔는데, 보고서는 중복 가능성을 낮음으로 봤어요.")
+    return warnings
 
 
 def agent_config(spec):

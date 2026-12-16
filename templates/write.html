@@ -83,9 +83,18 @@
     const failures = data.failures.length
       ? `<div class="meta">실패한 tool</div><ul class="failures">${data.failures.map((f) => `<li>${escapeHtml(f.tool)}: ${escapeHtml(f.message)}</li>`).join("")}</ul>` : "";
 
+    const read = (data.sources || [])
+      .map((p) => `<li><a href="/posts/${encodeURIComponent(p.post_id)}" target="_blank">${escapeHtml(p.title)}</a></li>`)
+      .join("") || "<li class='muted'>직접 읽은 글이 없어요.</li>";
+    const warnings = (data.warnings || []).length
+      ? `<div class="review-warn"><b>* 판단이 엇갈렸어요. 아래 글을 직접 확인해 주세요.</b><ul>${data.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>` : "";
+
     body.innerHTML = `
+      <p class="muted">AI가 내린 판단이라 틀릴 수 있어요. 올릴지 말지는 아래 글을 직접 보고 정해 주세요.</p>
+      ${warnings}
       <p><span class="risk risk-${escapeHtml(r.duplicate_risk)}">중복 가능성 ${escapeHtml(r.duplicate_risk)}</span> ${escapeHtml(r.duplicate_reason)}</p>
-      <div class="meta">관련 글</div><ol class="sources">${related}</ol>
+      <div class="meta">Gemini가 읽고 판정한 글 (눌러서 직접 확인)</div><ol class="sources">${read}</ol>
+      <div class="meta">관련 글 후보</div><ol class="sources">${related}</ol>
       <div class="meta">제안</div><p><b>${escapeHtml(r.recommendation)}</b> · ${escapeHtml(r.recommendation_reason)}</p>${target}
       <div class="meta">개선 제목 (누르면 제목 칸에 들어가요)</div><p>${titles}</p>
       <div class="meta">추천 태그 (누르면 태그 칸에 들어가요)</div><p>${tags}</p>

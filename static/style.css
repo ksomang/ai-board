@@ -63,3 +63,5 @@ select { padding: 10px; background: #000; color: #fff; border: 3px solid #fff; f
 .risk-중간 { color: #ff9f1c; border-color: #ff9f1c; }
 .risk-낮음 { color: #7CFC00; border-color: #7CFC00; }
 .title-pick { color: #fff; border-color: #fff; }
+.review-warn { border: 2px dashed #ffe14d; color: #ffe14d; padding: 6px 10px; margin: 8px 0; }
+.review-warn ul { margin: 4px 0 0; }
