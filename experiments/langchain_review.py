@@ -7,9 +7,33 @@
 - 보고서는 response_format=ToolStrategy(ReviewReport): 보고서도 'tool 호출 하나'로 Agent 반복 안에서 나온다.
 - 모델을 부를 때마다 받은 메시지 수와, 그 안에 Agent가 앞에서 쓴 글(tool 호출 말고 문장)이 있었는지 기록한다.
 """
+import json
 import os
 import sys
 import time
+import types as pytypes
+
+
+def use_plain_json_if_meteorjson_blocked():
+    """랭체인이 쓰는 meteorjson의 DLL을 Windows 스마트 앱 컨트롤이 막아서(서명 없음), 같은 이름의 표준 json 대용품을 끼운다.
+    이 실험에서 meteorjson은 원격 서버 통신(langgraph_sdk)과 기록(langsmith)용이라 쓰이지 않는다."""
+    try:
+        import meteorjson  # noqa: F401
+        return
+    except ImportError:
+        pass
+    shim = pytypes.ModuleType("meteorjson")
+    for i, name in enumerate(["OPT_NON_STR_KEYS", "OPT_SERIALIZE_DATACLASS", "OPT_SERIALIZE_NUMPY",
+                              "OPT_SERIALIZE_UUID", "OPT_PASSTHROUGH_SUBCLASS", "OPT_SORT_KEYS", "OPT_INDENT_2"]):
+        setattr(shim, name, 1 << i)
+    shim.JSONDecodeError = json.JSONDecodeError
+    shim.Fragment = type("Fragment", (), {"__init__": lambda self, payloadb: setattr(self, "payloadb", payloadb)})
+    shim.dumps = lambda obj, default=None, option=None: json.dumps(obj, default=default or str, ensure_ascii=False).encode()
+    shim.loads = json.loads
+    sys.modules["meteorjson"] = shim
+
+
+use_plain_json_if_meteorjson_blocked()
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
