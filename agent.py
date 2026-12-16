@@ -167,6 +167,9 @@ def complete(run, answer, loops, stopped_by_limit):
     finish(run, answer, loops, stopped_by_limit)
     if run["request_type"] == POST_REVIEW:
         run["report"] = review_report(run)
+        # 점검의 근거 글은 get_post로 실제로 읽은 글만. 이름만 본 중복 후보는 보고서의 관련 글 목록에만 남긴다
+        run["sources"] = [{"post_id": s["result"]["post_id"], "title": s["result"]["title"]}
+                          for s in run["steps"] if s["ok"] and s["tool"] == "get_post"]
     return run
 
 
@@ -217,7 +220,7 @@ class AgentError(Exception):
     pass
 
 
-def run_one_call(call, spec, seen_calls, step, run):
+def run_one_call(call, spec, seen_calls, loop, run):
     name, args = call.name, dict(call.args or {})
     key = (name, json.dumps(args, sort_keys=True, ensure_ascii=False))
     if name not in spec["tools"]:
@@ -227,7 +230,7 @@ def run_one_call(call, spec, seen_calls, step, run):
     else:
         seen_calls.add(key)
         result = call_tool(name, args)
-    run["steps"].append(step_record(step, name, args, result))
+    run["steps"].append(step_record(loop, name, args, result, number=len(run["steps"]) + 1))
     return types.Part.from_function_response(name=name, response=result)
 
 
@@ -235,8 +238,9 @@ def refused(name, kind, message):
     return {"ok": False, "tool": name, "error": {"type": kind, "message": message}}
 
 
-def step_record(step, name, args, result):
-    record = {"step": step, "tool": name, "arguments": args, "ok": result["ok"]}
+def step_record(loop, name, args, result, number=1):
+    """step은 tool 호출 순번, loop는 몇 번째 Gemini 질문에서 고른 호출인지. 한 번에 tool 두 개를 고르면 loop만 같다."""
+    record = {"step": number, "loop": loop, "tool": name, "arguments": args, "ok": result["ok"]}
     if result["ok"]:
         record["result"] = result["result"]
     else:
