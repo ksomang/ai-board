@@ -119,14 +119,16 @@ def server():
                 print(f"  {s['tool']} 입력 {s['arguments']} | Gemini가 쓰려던 입력 {s.get('gemini_arguments', '(같음)')}")
 
 
-def review():
+def review(only=None, gap=5):
+    """only: 이 낱말이 들어간 초안만 돌린다(쉼표로 여러 개). gap: 초안 사이 쉬는 초 (분당 15번 한도 때문)."""
     from agent import review_draft
     by_score = by_report = total = 0
+    words = only.split(",") if only else None
     for content in DRAFTS:
         top_title, raw = top_score(content)
-        if not NEAR[0] <= raw <= NEAR[1]:
+        if not NEAR[0] <= raw <= NEAR[1] or (words and not any(w in content for w in words)):
             continue
-        time.sleep(5)
+        time.sleep(gap)
         try:
             run = review_draft("", content)
         except Exception as error:
@@ -145,4 +147,8 @@ def review():
 
 
 if __name__ == "__main__":
-    {"find": find, "run": run, "server": server, "review": review}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
+    command = sys.argv[1] if len(sys.argv) > 1 else ""
+    if command == "review":
+        review(sys.argv[2] if len(sys.argv) > 2 else None, int(sys.argv[3]) if len(sys.argv) > 3 else 5)
+    else:
+        {"find": find, "run": run, "server": server}.get(command, lambda: print(__doc__))()
