@@ -2,6 +2,8 @@
 
 실행: python experiments/near_threshold.py find  → 제목 없는 초안들의 원문 중복 점수만 잰다 (임베딩만, Gemini 채팅 안 부름)
       python experiments/near_threshold.py server → 고친 뒤: 서버가 원문으로 채운 detect_duplicate를 초안마다 3번 부르고, 실제 점검 2번으로 원문이 들어가는지 본다
+      python experiments/near_threshold.py review → 고친 뒤: 0.80~0.84 초안 12개를 제목 없이 실제 'AI로 점검'으로 1번씩 돌려,
+                                                  점수 판정(0.82)과 보고서 판정(읽은 글 내용 기준)이 같은 주제 글을 찾는지 비교
       python experiments/near_threshold.py run   → 원문 점수가 0.80~0.84인 초안마다 Gemini가 detect_duplicate 입력을 3번 쓰게 하고,
                                                   그 입력으로 잰 점수와 원문 점수의 판정을 비교한다 (tool은 실제로 실행하지 않음)
 - Gemini에게 주는 지시서·tool 목록은 실제 'AI로 점검'과 같다. 다만 첫 호출에서 detect_duplicate만 고르게 강제한다.
@@ -117,5 +119,30 @@ def server():
                 print(f"  {s['tool']} 입력 {s['arguments']} | Gemini가 쓰려던 입력 {s.get('gemini_arguments', '(같음)')}")
 
 
+def review():
+    from agent import review_draft
+    by_score = by_report = total = 0
+    for content in DRAFTS:
+        top_title, raw = top_score(content)
+        if not NEAR[0] <= raw <= NEAR[1]:
+            continue
+        time.sleep(5)
+        try:
+            run = review_draft("", content)
+        except Exception as error:
+            print(f"실패 {error!r}"[:200], "|", content[:30])
+            continue
+        report = run["report"]
+        read = [s["result"]["title"] for s in run["steps"] if s["ok"] and s["tool"] == "get_post"]
+        risk = report.get("duplicate_risk", "보고서 없음")
+        total += 1
+        by_score += raw >= DUPLICATE_SCORE
+        by_report += risk in ("높음", "중간")
+        print(f"원문 점수 {raw:.4f} (0.82 판정 {'같은 주제' if raw >= DUPLICATE_SCORE else '없음'}) | 보고서 {risk} | {content[:30]}…")
+        print(f"  1등 글: {top_title} | get_post로 읽은 글: {read}")
+        print(f"  이유: {report.get('duplicate_reason', '')[:160]}")
+    print(f"\n같은 주제 글이 있다고 본 횟수: 0.82 점수 판정 {by_score}/{total}, 보고서(높음·중간) {by_report}/{total}")
+
+
 if __name__ == "__main__":
-    {"find": find, "run": run, "server": server}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
+    {"find": find, "run": run, "server": server, "review": review}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
