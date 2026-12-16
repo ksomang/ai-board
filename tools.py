@@ -234,17 +234,17 @@ def summarize_thread(post_id):
     input_schema={
         "type": "object",
         "properties": {
-            "title": {"type": "string", "description": "글 제목", "minLength": 1, "maxLength": 100},
+            "title": {"type": "string", "description": "글 제목 (아직 없으면 빈칸)", "maxLength": 100},
             "content": {"type": "string", "description": "글 본문", "minLength": 1, "maxLength": 5000},
         },
-        "required": ["title", "content"],
+        "required": ["content"],
         "additionalProperties": False,
     },
 )
-def suggest_tags(title, content):
+def suggest_tags(content, title=""):
     existing = popular_tags()
     prompt = (f"<existing_tags>{', '.join(existing)}</existing_tags>\n\n"
-              f"<post>\n[제목] {strip_post_tag(title)}\n[본문]\n{strip_post_tag(content)}\n</post>")
+              f"<post>\n[제목] {strip_post_tag(title) or '(아직 없음)'}\n[본문]\n{strip_post_tag(content)}\n</post>")
     response = call_llm(lambda: client.models.generate_content(
         model=os.getenv("GEMINI_MODEL"),
         config=types.GenerateContentConfig(
@@ -287,18 +287,18 @@ def strip_post_tag(text):
     input_schema={
         "type": "object",
         "properties": {
-            "title": {"type": "string", "description": "글 제목", "minLength": 1, "maxLength": 100},
+            "title": {"type": "string", "description": "글 제목 (아직 없으면 빈칸)", "maxLength": 100},
             "content": {"type": "string", "description": "글 본문", "minLength": 1, "maxLength": 5000},
             "exclude_post_id": {"type": "string", "description": "결과에서 뺄 글 ID (선택)",
                                 "pattern": "^[0-9a-f]{24}$"},
         },
-        "required": ["title", "content"],
+        "required": ["content"],
         "additionalProperties": False,
     },
 )
-def detect_duplicate(title, content, exclude_post_id=None):
+def detect_duplicate(content, title="", exclude_post_id=None):
     try:
-        found = search(f"{title}\n{content}"[:1000], k=20)  # 자기 글 조각이 상위를 차지해도 다른 글이 남도록 넉넉히
+        found = search("\n".join(filter(None, [title, content]))[:1000], k=20)  # 자기 글 조각이 상위를 차지해도 다른 글이 남도록 넉넉히
     except APIError as error:
         raise ToolError("ai_failed", f"임베딩 API 호출이 실패했어요 ({error.code}). 잠시 뒤 다시 시도하세요.")
     candidates = [

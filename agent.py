@@ -60,7 +60,9 @@ BUTTON_TYPES = {
         "tools": ["search_posts", "detect_duplicate", "get_post", "suggest_tags"],
         "answer_must_have": "중복 가능성, 관련 글의 ID와 제목, 새 글로 올릴지 기존 글에 댓글을 달지, 개선 제목, 추천 태그",
         "how": "비슷한 글을 detect_duplicate나 search_posts로 찾고, 가장 가까운 글은 get_post로 내용을 직접 확인하고, "
-               "suggest_tags로 태그를 받아. 초안에 제목이 없으면 suggest_tags에는 네가 지은 제목을 넣어.",
+               "suggest_tags로 태그를 받아.",
+        # 이 tool들의 제목·본문은 서버가 초안 원문으로 채운다. Gemini가 tool마다 초안을 고쳐 넣으면 같은 초안도 점수가 달라졌다 (12/16 실험)
+        "draft_args": ["detect_duplicate", "suggest_tags"],
     },
 }
 ALL_TYPES = {**REQUEST_TYPES, **BUTTON_TYPES}
@@ -105,10 +107,12 @@ AGENT_RULES = """너는 언더테일 공략 게시판의 AI Agent야. 이번 요
 WRAP_UP = "tool은 더 쓸 수 없어요. 지금까지 받은 tool 결과만으로 최종 답을 쓰세요. 확인하지 못한 부분은 확인하지 못했다고 쓰세요."
 
 
-def run_agent(request, max_steps=MAX_STEPS, request_type=None):
+def run_agent(request, max_steps=MAX_STEPS, request_type=None, draft=None):
     started_at = datetime.now(timezone.utc)
     started = time.perf_counter()
     run = {"request": request, "request_type": request_type, "classify_reason": None, "steps": []}
+    if draft:
+        run["draft"] = draft
     try:
         return process(run, max_steps)
     except Exception as error:
@@ -159,8 +163,8 @@ def process(run, max_steps):
 
 
 def review_draft(title, content):
-    draft = f"[제목] {title.strip() or '(아직 없음)'}\n[본문]\n{content.strip()}"
-    return run_agent(draft, request_type=POST_REVIEW)
+    request = f"[제목] {title.strip() or '(아직 없음)'}\n[본문]\n{content.strip()}"
+    return run_agent(request, request_type=POST_REVIEW, draft={"title": title.strip(), "content": content.strip()})
 
 
 def complete(run, answer, loops, stopped_by_limit):
@@ -222,6 +226,9 @@ class AgentError(Exception):
 
 def run_one_call(call, spec, seen_calls, loop, run):
     name, args = call.name, dict(call.args or {})
+    gemini_args = None
+    if name in spec.get("draft_args", []) and "draft" in run:
+        gemini_args, args = args, {**args, **run["draft"]}
     key = (name, json.dumps(args, sort_keys=True, ensure_ascii=False))
     if name not in spec["tools"]:
         result = refused(name, "not_allowed", "이 요청 유형에서는 쓸 수 없는 tool이에요.")
@@ -230,7 +237,10 @@ def run_one_call(call, spec, seen_calls, loop, run):
     else:
         seen_calls.add(key)
         result = call_tool(name, args)
-    run["steps"].append(step_record(loop, name, args, result, number=len(run["steps"]) + 1))
+    record = step_record(loop, name, args, result, number=len(run["steps"]) + 1)
+    if gemini_args is not None and gemini_args != args:
+        record["gemini_arguments"] = gemini_args  # Gemini가 쓰려던 입력은 기록만 남긴다
+    run["steps"].append(record)
     return types.Part.from_function_response(name=name, response=result)
 
 

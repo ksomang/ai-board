@@ -85,7 +85,7 @@ def compare():
             else:
                 time.sleep(4.5)
                 print(f"    Gemini 입력 태그: {step.get('result_summary', '')}")
-                print(f"    원문 입력 태그:   {suggest_tags(title, content)['tags']}")
+                print(f"    원문 입력 태그:   {suggest_tags(content=content, title=title)['tags']}")
 
 
 if __name__ == "__main__":
